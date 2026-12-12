@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}点位管理 - 校园安全智能巡检{% endblock %}
+{% block content %}
+<div class="section-title"><h1>巡检点位</h1><a class="btn ghost small" href="{{ url_for('admin_base') }}">返回基础数据</a></div>
+<div class="card">
+  <table>
+    <tr><th>编码</th><th>名称</th><th>区域/类型</th><th>责任队伍</th><th>状态</th><th></th></tr>
+    {% for p in points %}
+    <tr>
+      <td>{{ p.code }}</td>
+      <td>{{ p.name }}<div class="small muted">{{ p.location or '' }}</div></td>
+      <td>{{ p.area }} / {{ p.ptype }}</td>
+      <td>{{ p.team_name or '—' }}</td>
+      <td>{% if p.active %}<span class="badge approved">启用</span>{% else %}<span class="badge pending">停用</span>{% endif %}</td>
+      <td class="right">
+        <a href="{{ url_for('admin_points', edit=p.id) }}">编辑</a>
+        <form method="post" action="{{ url_for('admin_point_toggle', point_id=p.id) }}" style="margin:0">
+          <button class="btn small {% if p.active %}danger{% else %}ghost{% endif %}" type="submit">{{ '停用' if p.active else '启用' }}</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+<form method="post" class="card">
+  <h3>{{ '编辑点位' if editing else '新增点位' }}</h3>
+  {% if editing %}<input type="hidden" name="id" value="{{ editing.id }}">{% endif %}
+  <div class="grid cols-2">
+    <label class="field"><span>点位编码</span><input type="text" name="code" value="{{ editing.code if editing else '' }}" placeholder="如 P005" required></label>
+    <label class="field"><span>点位名称</span><input type="text" name="name" value="{{ editing.name if editing else '' }}" required></label>
+    <label class="field"><span>区域</span><input type="text" name="area" value="{{ editing.area if editing else '' }}" placeholder="如 教学区" required></label>
+    <label class="field"><span>场所类型</span><input type="text" name="ptype" value="{{ editing.ptype if editing else '' }}" placeholder="如 教学楼" required></label>
+    <label class="field"><span>责任队伍</span><select name="team_id" required>{% for t in teams %}<option value="{{ t.id }}" {% if editing and editing.team_id == t.id %}selected{% endif %}>{{ t.name }}</option>{% endfor %}</select></label>
+    <label class="field"><span>位置说明</span><input type="text" name="location" value="{{ editing.location if editing else '' }}" placeholder="如 A栋一层东侧"></label>
+  </div>
+  <label class="field"><span><input type="checkbox" name="active" {% if not editing or editing.active %}checked{% endif %}> 启用</span></label>
+  <div class="actions"><button class="btn" type="submit">保存</button>{% if editing %}<a class="btn ghost" href="{{ url_for('admin_points') }}">取消</a>{% endif %}</div>
+</form>
+{% endblock %}

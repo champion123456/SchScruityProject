@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}登录 - 校园安全智能巡检{% endblock %}
+{% block content %}
+<div class="login-wrap">
+  <h1>校园安全智能巡检</h1>
+  <p class="muted" style="text-align:center">请使用用户名和密码登录</p>
+
+  <form method="post" action="{{ url_for('login') }}" class="card">
+    <label class="field"><span>用户名</span>
+      <input type="text" name="username" autocomplete="username" autofocus required placeholder="请输入用户名">
+    </label>
+    <label class="field"><span>密码</span>
+      <input type="password" name="password" autocomplete="current-password" required placeholder="请输入密码">
+    </label>
+    <div class="actions">
+      <button class="btn" type="submit">登录</button>
+    </div>
+  </form>
+  <p class="hint">用户名由管理员分配（英文）；首次使用初始密码登录后，建议立即在右上角「修改密码」中更换。请勿把账号借给他人使用。</p>
+</div>
+{% endblock %}

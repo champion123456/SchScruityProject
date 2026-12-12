@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}检查事项 - 校园安全智能巡检{% endblock %}
+{% block content %}
+<div class="section-title"><h1>检查事项</h1><a class="btn ghost small" href="{{ url_for('admin_base') }}">返回基础数据</a></div>
+<div class="card">
+  <table>
+    <tr><th>场所类型</th><th>检查事项</th><th>正常判定</th><th>异常提示</th><th></th></tr>
+    {% for x in items %}
+    <tr>
+      <td>{{ x.ptype }}</td><td>{{ x.name }}</td><td class="small">{{ x.normal_std }}</td><td class="small">{{ x.abnormal_hint }}</td>
+      <td class="right"><a href="{{ url_for('admin_items', edit=x.id) }}">编辑</a></td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+<form method="post" class="card">
+  <h3>{{ '编辑检查事项' if editing else '新增检查事项' }}</h3>
+  {% if editing %}<input type="hidden" name="id" value="{{ editing.id }}">{% endif %}
+  <div class="grid cols-2">
+    <label class="field"><span>场所类型</span><input type="text" name="ptype" value="{{ editing.ptype if editing else '' }}" placeholder="如 教学楼" required></label>
+    <label class="field"><span>检查事项</span><input type="text" name="name" value="{{ editing.name if editing else '' }}" required></label>
+    <label class="field"><span>正常判定</span><input type="text" name="normal_std" value="{{ editing.normal_std if editing else '' }}"></label>
+    <label class="field"><span>异常提示</span><input type="text" name="abnormal_hint" value="{{ editing.abnormal_hint if editing else '' }}"></label>
+  </div>
+  <div class="actions"><button class="btn" type="submit">保存</button>{% if editing %}<a class="btn ghost" href="{{ url_for('admin_items') }}">取消</a>{% endif %}</div>
+</form>
+{% endblock %}

@@ -1,0 +1,10 @@
+dependencies:
+  espressif/esp_lcd_touch:
+    public: true
+    version: "==1.2.0"
+  idf:
+    version: '>=5.1'
+description: ESP LCD Touch driver for Hynitron CST9217 and CST9220 controllers
+url: https://components.espressif.com/components/78/esp_lcd_touch_cst92xx
+version: 0.1.0+hap.1
+license: MIT

@@ -1,0 +1,17 @@
+HAP_SDK_VERSION=0.3.0
+HAP_SOURCE_COMMIT=dbea0ab7c1d743996aac2dc742f62f0e2421e556
+HAP_SOURCE_COMMIT_TIME=2026-11-25T19:33:40+08:00
+HAP_BUILD_TIME=2026-12-10T12:29:22Z
+HAP_PLATFORM=esp32
+HAP_TARGET=esp32s3
+HAP_TOOLCHAIN=GNU-15.2.0-idf-v6.0.2
+HAP_PROFILE=Release
+HAP_DEBUG_SYMBOLS=removed
+HAP_FEATURES=framework,input,button,touch-interface,touch,voice,audio,camera-interface,camera,media-frame,ui,agent-text,agent-recognition-text,network,credential,settings,esp32-nvs-settings-provider,esp32-nvs-store,network-provisioning,ble-link-interface,ble-runtime-interface,ble-interface,ble-link-over-generic-interface,esp32-ble-runtime-interface,esp32-nimble-ble-provider-interface,esp32-wifi-provisioning,display,display-runtime-assets,display-scene,display-bar,display-renderer,display-output-control,servo-rotation,sensing-ambient-light,sensing-proximity,sensing-battery,esp32-lvgl-renderer-interface,esp32-esp-lcd-touch-provider-interface,esp32,esp32-wifi-sta,agent-image,agent-video,esp32-camera-provider-interface,esp32-camera-provider,esp32-jpeg-decoder,rtc-calendar,reminder,reminder-recurrence,event-rules,servo-motion-safety,wall-clock,scheduler,output-grant,voice-input,voice-local-playback,voice-turn-cues,voice-local-endpoint,audio-fade,audio-pcm-repeat,esp32-esp-schedule-reminder,agent-bailian-reminder,kws-four-word,kws-detector,kws-listener,audio-playback,audio-stream,audio-drain,audio-control,esp32-wake-model-config,record-store,esp32-nvs-record-store,input-pager,memory-diagnostics,esp32-memory-diagnostics,esp32-wifi-rx-buffers,ble-link,esp32-nimble-ble-link,ble-runtime,ble,ble-link-over-generic,esp32-ble-runtime,esp32-nimble-ble-provider,kws,esp32-esp-sr-kws,esp32-esp-sr-frontend,esp32-esp-sr-vad,esp32-esp-sr-afe,esp32-esp-sr-gain,esp32-esp-sr-aec,esp32-esp-sr-array,agent-simple-websocket,esp32-button-driver,esp32-knob-driver,esp32-esp-lcd-touch-action,esp32-esp-lcd-touch-provider,esp32-stackchan-si12t-touch,esp32-gpio-led-driver,esp32-ledc-led-driver,esp32-pwm-rgb-led-driver,esp32-ws2812-led-driver,esp32-stackchan-py32-led-driver,esp32-scs-servo,esp32-ina226-battery,esp32-axp2101,esp32-sleep,esp32-ltr553,esp32-pcf85063a-rtc,esp32-bm8563-rtc,esp32-codec-controlled,esp32-codec-audio,esp32-codec-audio-multichannel,esp32-esp-lcd-device-provider,esp32-monochrome-display-device-provider,esp32-board-waveshare-esp32-s3-rlcd-4-2-display,esp32-esp-emote-renderer,esp32-wifi-provisioning-qr,esp32-network-service,agent-bailian-qwen-mmi,agent-bailian-image,agent-bailian-video,agent-bailian-biz-params,opus-raw
+HAP_BINARY=components/hap_esp32_sdk/lib/libhap.a
+HAP_FRAMEWORK_VERSION=0.3.0
+HAP_ESP_IDF_VERSION=6.0.2
+HAP_FREERTOS_HZ=1000
+HAP_COMPILER_ID=GNU
+HAP_COMPILER_VERSION=15.2.0
+HAP_DISTRIBUTION=redistributable

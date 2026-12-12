@@ -1,0 +1,176 @@
+{% extends "base.html" %}
+{% block main_class %}mobile{% endblock %}
+{% block title %}现场填报 - 校园安全智能巡检{% endblock %}
+{% block content %}
+<h1>现场填报</h1>
+
+<div class="card">
+  <div class="section-title">
+    <h3>{{ task.point_name }}</h3>
+    <span class="badge {{ task.status }}">{{ TASK_STATUS[task.status] }}</span>
+  </div>
+  <div class="meta">
+    <span>{{ task.point_code }}</span>
+    <span>{{ task.plan_date }}</span>
+    <span>{{ task.window }}</span>
+  </div>
+  <p class="muted small">位置：{{ task.area }} · {{ task.location }}</p>
+  <h3 style="margin-top:12px">检查事项</h3>
+  <p>{{ task.checklist }}</p>
+</div>
+
+{% if last and task.status == 'need_supplement' %}
+<div class="card">
+  <h3>上次退回意见</h3>
+  <p>{{ last.review_comment }}</p>
+  <p class="muted small">上次提交：{{ last.created_at }} · {{ RESULT[last.result] }}</p>
+  {% if last.photo %}<img class="photo" src="{{ url_for('static', filename='uploads/' ~ last.photo) }}" alt="上次照片">{% endif %}
+</div>
+{% endif %}
+
+{% if task.status in ['pending', 'need_supplement'] %}
+<form method="post" enctype="multipart/form-data" class="card" id="task-form">
+  <h3>检查结果</h3>
+  <div class="inline" style="margin-bottom:14px">
+    <label><input type="radio" name="result" value="normal" checked> 正常</label>
+    <label><input type="radio" name="result" value="abnormal"> 发现异常</label>
+  </div>
+
+  <label class="field"><span>情况说明（异常必填）</span>
+    <textarea name="description" placeholder="例如：消防通道内堆放纸箱，通行宽度不足"></textarea>
+  </label>
+  <div id="rule_hint" class="hint" style="margin-bottom:14px">输入描述后显示规则提示。</div>
+
+  <label class="field"><span>异常等级（发现异常时选择）</span>
+    <select name="level">
+      <option value="normal">一般</option>
+      <option value="major">较重</option>
+      <option value="urgent">紧急</option>
+    </select>
+  </label>
+
+  <label class="field"><span>现场照片（必填）</span>
+    <input type="file" name="photo" accept="image/*" capture="environment" required>
+  </label>
+
+  <div class="field"><span>定位辅助</span>
+    <button type="button" class="btn ghost small" id="get-location">获取定位</button>
+    <div class="muted small" id="loc_text" style="margin-top:6px">未获取定位</div>
+    <input type="hidden" name="location_info" id="location_info">
+  </div>
+
+  <div class="actions">
+    <button class="btn" type="submit">{{ '重新提交' if task.status == 'need_supplement' else '提交记录' }}</button>
+    <a class="btn ghost" href="{{ url_for('inspector_home') }}">返回</a>
+  </div>
+  <p class="hint" style="margin-top:12px">填写内容会自动保存在本机；提交“发现异常”后自动生成隐患。</p>
+</form>
+<script>
+(function () {
+  var taskId = {{ task.id }};
+  var key = 'campus_draft_' + taskId;
+  var form = document.getElementById('task-form');
+  if (!form) return;
+  var desc = form.querySelector('textarea[name=description]');
+  var level = form.querySelector('select[name=level]');
+  var loc = document.getElementById('location_info');
+  var locText = document.getElementById('loc_text');
+  var radios = form.querySelectorAll('input[name=result]');
+
+  function currentResult() {
+    for (var i = 0; i < radios.length; i++) { if (radios[i].checked) return radios[i].value; }
+    return 'normal';
+  }
+  function saveDraft() {
+    try {
+      localStorage.setItem(key, JSON.stringify({
+        result: currentResult(), description: desc.value, level: level.value,
+        location: loc.value, location_text: locText.textContent
+      }));
+    } catch (e) {}
+  }
+  try {
+    var d = JSON.parse(localStorage.getItem(key) || 'null');
+    if (d) {
+      desc.value = d.description || '';
+      level.value = d.level || 'normal';
+      for (var i = 0; i < radios.length; i++) { radios[i].checked = (radios[i].value === (d.result || 'normal')); }
+      if (d.location) { loc.value = d.location; locText.textContent = d.location_text || d.location; }
+    }
+  } catch (e) {}
+  desc.addEventListener('input', saveDraft);
+  level.addEventListener('change', saveDraft);
+  for (var i = 0; i < radios.length; i++) { radios[i].addEventListener('change', saveDraft); }
+  form.addEventListener('submit', function () { try { localStorage.removeItem(key); } catch (e) {} });
+
+  document.getElementById('get-location').addEventListener('click', function () {
+    locText.textContent = '定位中…';
+    function done(text) { loc.value = text; locText.textContent = text; saveDraft(); }
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        function (p) {
+          done('定位 · 精度约 ' + Math.round(p.coords.accuracy || 20) + ' 米 · 坐标 ' +
+            p.coords.latitude.toFixed(5) + ',' + p.coords.longitude.toFixed(5) + ' · ' + new Date().toLocaleString());
+        },
+        function () {
+          done('模拟定位 · 精度约 15 米 · 距点位约 ' + (5 + Math.floor(Math.random() * 40)) + ' 米 · ' + new Date().toLocaleString());
+        },
+        {timeout: 5000}
+      );
+    } else {
+      done('模拟定位 · 精度约 15 米 · 距点位约 ' + (5 + Math.floor(Math.random() * 40)) + ' 米 · ' + new Date().toLocaleString());
+    }
+  });
+})();
+
+(function () {
+  var RULES = {{ rules|tojson }};
+  var desc = document.querySelector('textarea[name=description]');
+  var level = document.querySelector('select[name=level]');
+  var box = document.getElementById('rule_hint');
+  var labels = {normal: '一般', major: '较重', urgent: '紧急'};
+  function matchRule(text) {
+    var t = (text || '').toLowerCase();
+    if (!t) return null;
+    var best = null;
+    RULES.forEach(function (r) {
+      var words = (r.keywords || '').split(',').map(function (w) { return w.trim(); })
+        .filter(function (w) { return w && t.indexOf(w.toLowerCase()) >= 0; });
+      if (words.length && (!best || words.length > best.words.length)) {
+        best = {category: r.category, level: r.level, tip: r.tip, version: r.version, words: words};
+      }
+    });
+    return best;
+  }
+  function update() {
+    if (!box) return;
+    var m = matchRule(desc.value);
+    if (!m) { box.textContent = '未命中规则，可按现场事实选择等级。'; return; }
+    box.innerHTML = '<strong>规则提示：</strong>' + m.category + ' · 建议等级 ' +
+      '<span class="badge ' + m.level + '">' + (labels[m.level] || m.level) + '</span> · ' + m.tip +
+      '<div class="muted small">命中：' + m.words.join('、') + ' · 规则版本 ' + m.version + '</div>' +
+      '<button type="button" class="btn ghost small" id="adopt-rule" style="margin-top:6px">采纳建议等级</button>';
+    var btn = document.getElementById('adopt-rule');
+    if (btn) btn.addEventListener('click', function () { level.value = m.level; box.dataset.level = m.level; });
+  }
+  if (desc) desc.addEventListener('input', update);
+  update();
+})();
+</script>
+{% else %}
+<div class="card">
+  <h3>已提交记录</h3>
+  <div class="meta">
+    <span>{{ last.created_at if last }}</span>
+    <span>{{ RESULT[last.result] if last }}</span>
+    {% if last and last.review_comment %}<span>审核意见：{{ last.review_comment }}</span>{% endif %}
+  </div>
+  <p>{{ last.description if last and last.description else '现场检查未发现异常。' }}</p>
+  {% if last and last.location_info %}<p class="muted small">{{ last.location_info }}</p>{% endif %}
+  {% if last and last.photo %}
+  <img class="photo" src="{{ url_for('static', filename='uploads/' ~ last.photo) }}" alt="现场照片">
+  {% endif %}
+  <a class="btn ghost" style="margin-top:12px" href="{{ url_for('inspector_home') }}">返回任务列表</a>
+</div>
+{% endif %}
+{% endblock %}

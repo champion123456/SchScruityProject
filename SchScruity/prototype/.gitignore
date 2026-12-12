@@ -1,0 +1,9 @@
+prototype.db
+prototype.db-wal
+prototype.db-shm
+.secret_key
+backups/
+.venv/
+__pycache__/
+static/uploads/*
+!static/uploads/.gitkeep

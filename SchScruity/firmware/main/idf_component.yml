@@ -1,0 +1,12 @@
+dependencies:
+  # 二进制 SDK 与此 ESP-IDF 版本、编译器 ABI 一起构建，Consumer 必须精确匹配。
+  idf:
+    version: "==6.0.2"
+  # SDK 的可选 Adapter 依赖 cJSON；版本与 libhap.a 构建期钉死的一致，
+  # 保证预编译 Component 的依赖闭包可复现。
+  espressif/cjson:
+    version: "==1.7.19~2"
+  # CST9217/CST9220 only: uncomment to select the bundled patched driver.
+  # 78/esp_lcd_touch_cst92xx:
+  #   version: "==0.1.0"
+  #   override_path: "../optional_components/78__esp_lcd_touch_cst92xx"

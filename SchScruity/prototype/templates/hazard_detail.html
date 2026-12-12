@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block main_class %}{% if user.role == 'inspector' %}mobile{% endif %}{% endblock %}
+{% block title %}隐患处置 - 校园安全智能巡检{% endblock %}
+{% block content %}
+<h1>隐患处置</h1>
+
+<div class="card">
+  <div class="section-title">
+    <h3>HZ{{ '%04d' % h.id }} · {{ h.point_name }}</h3>
+    <span>
+      <span class="badge {{ h.status }}">{{ HAZARD_STATUS[h.status] }}</span>
+      {% if overdue %}<span class="badge urgent">超时</span>{% endif %}
+    </span>
+  </div>
+  <div class="meta">
+    <span>等级：<span class="badge {{ h.level }}">{{ LEVEL[h.level] }}</span></span>
+    <span>发现人：{{ h.reporter_name or h.submitter_name or '—' }}</span>
+    <span>发现时间：{{ h.created_at }}</span>
+    <span>点位：{{ h.point_code }} · {{ h.area }}</span>
+  </div>
+  <p>{{ h.description }}</p>
+  {% if h.report_photo %}<img class="photo" src="{{ url_for('static', filename='uploads/' ~ h.report_photo) }}" alt="上报照片">{% endif %}
+  {% if h.assignee_name %}<p class="muted small">当前处理人：{{ h.assignee_name }}{% if h.assign_note %} · 要求：{{ h.assign_note }}{% endif %}{% if h.due_at %} · 时限：{{ h.due_at }}{% endif %}</p>{% endif %}
+</div>
+
+{% if related %}
+<div class="card">
+  <h3>同点位历史隐患</h3>
+  <p class="muted small">该点位此前已有 {{ related|length }} 条隐患，建议结合历史处置情况判断是否复发。</p>
+  <div class="meta">
+    {% for r in related %}
+    <a href="{{ url_for('hazard_detail', hazard_id=r.id) }}">HZ{{ '%04d' % r.id }}</a>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+{% if transfers %}
+<div class="card">
+  <h3>转派记录</h3>
+  <div class="timeline">
+    {% for tr in transfers %}
+    <div class="item">
+      <div><strong>{{ tr.time }}</strong>：{{ tr.from_name or '—' }} → {{ tr.to_name or '—' }}</div>
+      <div class="muted small">原因：{{ tr.reason or '—' }}</div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+{% if h.feedback %}
+<div class="card">
+  <h3>处理反馈</h3>
+  <div class="meta"><span>{{ h.feedback_at }}</span></div>
+  <p>{{ h.feedback }}</p>
+  {% if h.feedback_photo %}<img class="photo" src="{{ url_for('static', filename='uploads/' ~ h.feedback_photo) }}" alt="反馈照片">{% endif %}
+  {% if h.verify_result %}
+  <p class="hint" style="margin-top:12px">核实意见：{{ h.verify_result }}{% if h.close_result %} · {{ h.close_result }}{% endif %}</p>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if user.role in ['admin', 'manager'] and h.status == 'pending_assign' %}
+<div class="card">
+  <h3>指派处理</h3>
+  <form method="post">
+    <label class="field"><span>处理人</span>
+      <select name="assignee_id" required>
+        {% for c in candidates %}<option value="{{ c.id }}">{{ c.name }}（{{ ROLE[c.role] }}）</option>{% endfor %}
+      </select>
+    </label>
+    <label class="field"><span>办理要求</span>
+      <textarea name="assign_note" placeholder="例如：清理通道堆物并拍照反馈"></textarea>
+    </label>
+    <div class="actions">
+      <button class="btn" name="action" value="assign" type="submit">确认指派</button>
+      <a class="btn ghost" href="{{ url_for('manager_home') }}">返回</a>
+    </div>
+  </form>
+</div>
+{% elif user.role in ['admin', 'manager'] and h.status == 'processing' %}
+<div class="card">
+  <h3>转派处理</h3>
+  <form method="post">
+    <label class="field"><span>接手人</span>
+      <select name="assignee_id" required>
+        {% for c in transfer_candidates %}<option value="{{ c.id }}">{{ c.name }}（{{ ROLE[c.role] }}）</option>{% endfor %}
+      </select>
+    </label>
+    <label class="field"><span>转派原因</span>
+      <textarea name="transfer_reason" placeholder="例如：原处理人临时调岗，转交同队人员办理"></textarea>
+    </label>
+    <div class="actions">
+      <button class="btn" name="action" value="transfer" type="submit">确认转派</button>
+      <a class="btn ghost" href="{{ url_for('manager_home') }}">返回</a>
+    </div>
+  </form>
+</div>
+{% elif user.role in ['admin', 'manager'] and h.status == 'pending_verify' %}
+<div class="card">
+  <h3>核实整改结果</h3>
+  <form method="post">
+    <label class="field"><span>核实意见</span>
+      <textarea name="verify_result" placeholder="例如：现场已清理，通道恢复畅通"></textarea>
+    </label>
+    <div class="actions">
+      <button class="btn" name="action" value="verify" type="submit" onclick="this.form.close.value='1'">核实通过并关闭</button>
+      <button class="btn danger" name="action" value="verify" type="submit" onclick="this.form.close.value='0'">退回继续整改</button>
+    </div>
+    <input type="hidden" name="close" value="0">
+  </form>
+</div>
+{% elif user.role == 'inspector' and h.status == 'processing' and h.assignee_id == user.id %}
+<div class="card">
+  <h3>提交处理反馈</h3>
+  <form method="post" enctype="multipart/form-data">
+    <label class="field"><span>已采取措施</span>
+      <textarea name="feedback" placeholder="例如：已清理堆物，通道恢复通行"></textarea>
+    </label>
+    <label class="field"><span>处理照片</span>
+      <input type="file" name="photo" accept="image/*" capture="environment" required>
+    </label>
+    <div class="actions">
+      <button class="btn" name="action" value="feedback" type="submit">提交反馈</button>
+      <a class="btn ghost" href="{{ url_for('inspector_home') }}">返回</a>
+    </div>
+  </form>
+</div>
+{% else %}
+<div class="card">
+  <p class="muted">当前状态：{{ HAZARD_STATUS[h.status] }}。{% if h.status == 'processing' %}等待处理人反馈{% elif h.status == 'pending_assign' %}等待负责人指派{% elif h.status == 'pending_verify' %}等待负责人核实{% elif h.status == 'closed' %}隐患已关闭（{{ h.closed_at }}）{% endif %}</p>
+  <a class="btn ghost" href="{{ url_for('inspector_home') if user.role == 'inspector' else url_for('manager_home') }}">返回</a>
+</div>
+{% endif %}
+{% endblock %}

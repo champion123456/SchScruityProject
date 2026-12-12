@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block main_class %}mobile{% endblock %}
+{% block title %}独立隐患上报 - 校园安全智能巡检{% endblock %}
+{% block content %}
+<h1>独立隐患上报</h1>
+<form method="post" enctype="multipart/form-data" class="card">
+  <label class="field"><span>隐患点位</span>
+    <select name="point_id" required>
+      {% for p in points %}<option value="{{ p.id }}">{{ p.name }}（{{ p.area }}）</option>{% endfor %}
+    </select>
+    <div class="muted small" style="margin-top:4px">选择实际发现问题的点位；没有对应点位请先在基础数据中维护。</div>
+  </label>
+  <label class="field"><span>问题描述</span>
+    <textarea name="description" required placeholder="例如：食堂后门未锁闭，人员可随意进入"></textarea>
+  </label>
+  <label class="field"><span>建议等级</span>
+    <select name="level">
+      <option value="normal">一般</option>
+      <option value="major">较重</option>
+      <option value="urgent">紧急</option>
+    </select>
+  </label>
+  <label class="field"><span>现场照片（必填）</span>
+    <input type="file" name="photo" accept="image/*" capture="environment" required>
+  </label>
+  <div class="actions">
+    <button class="btn" type="submit">提交上报</button>
+    <a class="btn ghost" href="{{ url_for('inspector_home') }}">返回</a>
+  </div>
+  <p class="hint" style="margin-top:12px">上报后直接形成待指派隐患，由负责人指派处理人；与计划巡检记录分开统计。</p>
+</form>
+{% endblock %}

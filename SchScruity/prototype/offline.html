@@ -1,0 +1,1977 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>校园安全智能巡检 · 单文件离线原型</title>
+<style>
+:root{--bg:#f4f6f9;--card:#fff;--ink:#1f2a37;--muted:#667085;--line:#e4e7ec;--brand:#1f5eff;--brand-dark:#1746c4;--green:#12a150;--amber:#d97706;--red:#dc2626;--radius:10px}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.6}
+a{color:var(--brand);text-decoration:none}a:hover{text-decoration:underline}
+.topbar{display:flex;align-items:center;gap:18px;padding:0 22px;height:56px;background:#101828;color:#e7ecf5;position:sticky;top:0;z-index:20;flex-wrap:wrap}
+.topbar .brand{font-weight:700;letter-spacing:.5px;flex-shrink:0}
+.topbar nav{display:flex;gap:4px;flex-wrap:wrap;flex-shrink:0}
+.topbar nav a{color:#c7d2e4;padding:6px 10px;border-radius:7px}
+.topbar nav a:hover{background:#1d2939;text-decoration:none;color:#fff}
+.topbar .who{margin-left:auto;color:#98a2b3;font-size:13px;flex-shrink:0}
+.topbar .who a{color:#c7d2e4;margin-left:10px}
+main{max-width:1080px;margin:0 auto;padding:22px}
+main.mobile{max-width:560px}
+h1{font-size:22px;margin:4px 0 16px}
+h2{font-size:17px;margin:26px 0 12px}
+h3{font-size:15px;margin:0 0 8px}
+.muted{color:var(--muted)}.small{font-size:12px}.right{text-align:right}
+.flash div{background:#eaf2ff;border:1px solid #c7dbff;color:#1746c4;padding:10px 14px;border-radius:8px;margin-bottom:8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;margin-bottom:16px}
+.grid{display:grid;gap:14px}.grid.cols-2{grid-template-columns:repeat(2,1fr)}.grid.cols-3{grid-template-columns:repeat(3,1fr)}.grid.cols-4{grid-template-columns:repeat(4,1fr)}
+@media(max-width:760px){.grid.cols-2,.grid.cols-3,.grid.cols-4{grid-template-columns:1fr}.topbar{height:auto;padding:10px 14px}main{padding:14px}}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px}
+.kpi .num{font-size:26px;font-weight:700;line-height:1.2}.kpi .label{color:var(--muted);font-size:12px;margin-top:2px}.kpi .sub{font-size:12px;color:var(--muted);margin-top:4px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-size:12px;font-weight:600}tr:last-child td{border-bottom:none}
+.badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;border:1px solid transparent;white-space:nowrap}
+.bar{display:inline-block;height:8px;background:var(--brand);border-radius:4px;margin-right:6px;vertical-align:middle}
+.badge.pending{background:#eef2f6;color:#475467}.badge.partial{background:#e0f2fe;color:#0369a1}.badge.submitted,.badge.processing{background:#fff4e5;color:#b45309}
+.badge.need_supplement,.badge.pending_verify,.badge.rejected{background:#fdecef;color:#b42318}
+.badge.approved,.badge.closed{background:#e7f8ef;color:#067647}.badge.pending_assign{background:#eef2ff;color:#3538cd}
+.badge.normal{background:#eef2f6;color:#475467}.badge.major{background:#fff4e5;color:#b45309}.badge.urgent{background:#fdecef;color:#b42318}
+.btn{display:inline-block;padding:8px 16px;border-radius:8px;background:var(--brand);color:#fff;border:1px solid var(--brand);cursor:pointer;font-size:14px;line-height:1.4}
+.btn:hover{background:var(--brand-dark);text-decoration:none}.btn.ghost{background:#fff;color:var(--ink);border-color:var(--line)}.btn.ghost:hover{background:#f7f8fa}
+.btn.danger{background:var(--red);border-color:var(--red)}.btn.small{padding:5px 11px;font-size:13px}
+input[type=text],input[type=date],select,textarea{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:14px;font-family:inherit}
+textarea{min-height:88px;resize:vertical}
+label.field{display:block;margin-bottom:14px}label.field>span{display:block;margin-bottom:5px;color:var(--muted);font-size:13px}
+.inline{display:flex;gap:14px;flex-wrap:wrap;align-items:center}.inline .btn{flex:none}
+.checkbox{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px}
+.checkbox input{margin-top:3px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+.meta{display:flex;gap:18px;flex-wrap:wrap;color:var(--muted);font-size:13px;margin-bottom:10px}
+.photo{max-width:100%;border-radius:8px;border:1px solid var(--line);margin-top:6px}
+.login-wrap{max-width:720px;margin:40px auto;padding:0 18px}.login-wrap h1{text-align:center}
+.role-group{margin-bottom:14px}.role-group h3{color:var(--muted);font-weight:600;font-size:13px}
+.user-btn{display:block;width:100%;text-align:left;padding:11px 14px;margin-bottom:8px;background:#fff;border:1px solid var(--line);border-radius:9px;cursor:pointer;font-size:14px}
+.user-btn:hover{border-color:var(--brand);background:#f5f8ff}.user-btn .u{font-weight:600}
+.timeline{border-left:3px solid var(--line);margin-left:6px;padding-left:16px}.timeline .item{margin-bottom:14px;position:relative}
+.timeline .item:before{content:"";position:absolute;left:-24px;top:5px;width:11px;height:11px;border-radius:50%;background:var(--brand);border:2px solid #fff}
+.hint{background:#f8fafc;border:1px dashed var(--line);border-radius:8px;padding:10px 12px;color:var(--muted);font-size:13px}
+.section-title{display:flex;align-items:baseline;justify-content:space-between;gap:12px}.section-title h2{margin:0 0 10px}
+</style>
+</head>
+<body>
+<header id="topbar"></header>
+<main id="app"></main>
+<script>
+/* ============ 基础工具 ============ */
+const $ = id => document.getElementById(id);
+const esc = s => (s === null || s === undefined ? '' : String(s)).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = n => String(n).padStart(2, '0');
+const fmtDate = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const today = () => fmtDate(new Date());
+const addDays = n => { const d = new Date(); d.setDate(d.getDate() + n); return fmtDate(d); };
+const nowStr = () => { const d = new Date(); return fmtDate(d) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); };
+const dateOf = s => (s || '').slice(0, 10);
+
+const TS = {pending:'待执行',partial:'部分提交',submitted:'待审核',need_supplement:'需补充',approved:'已通过',cancelled:'已取消'};
+const HS = {pending_assign:'待指派',processing:'处理中',pending_verify:'待核实',closed:'已关闭'};
+const LV = {urgent:'紧急',major:'较重',normal:'一般'};
+const PT = {daily:'日常巡检',special:'专项检查',activity:'重大活动',temp:'临时巡检'};
+const RS = {normal:'正常',abnormal:'异常'};
+const RL = {admin:'管理员',manager:'巡检负责人',inspector:'巡检员'};
+const LEVEL_HOURS = {urgent:1, major:4, normal:24};
+
+const DB_KEY = 'campus_proto_v1';
+const UID_KEY = 'campus_proto_uid';
+
+const find = (arr, id) => arr.find(x => x.id === id);
+const teamName = id => { const t = find(DB.teams, id); return t ? t.name : ''; };
+const pointName = id => { const p = find(DB.points, id); return p ? p.name : ''; };
+const pointOf = id => find(DB.points, id);
+const userName = id => { const u = find(DB.users, id); return u ? u.name : ''; };
+const planOfTask = t => find(DB.plans, t.plan_id);
+
+/* ============ 数据 ============ */
+function defaultRules() {
+  return [
+    {id:1, category:'消防通道', keywords:['消防通道','通道','堆物','堵塞','上锁'], level:'major', tip:'立即清理通道堆物并拍照反馈', version:'v1'},
+    {id:2, category:'设施破损', keywords:['破损','损坏','失灵','故障','缺失'], level:'normal', tip:'登记设施损坏并联系维修', version:'v1'},
+    {id:3, category:'道路秩序', keywords:['违停','拥堵','占道','车辆','乱停'], level:'normal', tip:'疏导车辆并记录现场情况', version:'v1'},
+    {id:4, category:'环境卫生', keywords:['垃圾','异味','积水','脏乱','污水'], level:'normal', tip:'通知保洁处理并复查', version:'v1'},
+    {id:5, category:'门禁安全', keywords:['后门','未锁','门禁','敞开','随意进入'], level:'major', tip:'立即锁闭并核查通行记录', version:'v1'}
+  ];
+}
+function seedDB() {
+  const d = today();
+  return {
+    teams: [
+      {id:1, code:'T01', name:'校园安全巡查一队', duty:'教学区、生活区日常巡检'},
+      {id:2, code:'T02', name:'后勤保障巡查队', duty:'出入口、设施专项巡查'}
+    ],
+    users: [
+      {id:1, name:'张管理', role:'admin', team_id:null, post:'安全保卫处', active:1},
+      {id:2, name:'李负责', role:'manager', team_id:1, post:'巡查一队负责人', active:1},
+      {id:3, name:'王巡检', role:'inspector', team_id:1, post:'巡查队员', active:1},
+      {id:4, name:'赵巡检', role:'inspector', team_id:1, post:'巡查队员', active:1},
+      {id:5, name:'陈负责', role:'manager', team_id:2, post:'后勤巡查负责人', active:1},
+      {id:6, name:'刘巡检', role:'inspector', team_id:2, post:'后勤巡查队员', active:1}
+    ],
+    points: [
+      {id:1, code:'P001', name:'教学楼A-1F消防通道', area:'教学区', ptype:'教学楼', location:'A栋一层东侧通道', team_id:1, active:1},
+      {id:2, code:'P002', name:'第一食堂后门', area:'生活区', ptype:'食堂', location:'食堂后侧员工通道', team_id:1, active:1},
+      {id:3, code:'P003', name:'图书馆大厅', area:'教学区', ptype:'图书馆', location:'图书馆一层大厅', team_id:1, active:1},
+      {id:4, code:'P004', name:'北校门', area:'出入口', ptype:'校门', location:'校园北侧主入口', team_id:2, active:1}
+    ],
+    checkItems: [
+      {id:1, ptype:'教学楼', name:'消防通道是否畅通', normal_std:'通道无堆物、无锁闭', abnormal_hint:'通道堆放杂物或上锁'},
+      {id:2, ptype:'教学楼', name:'应急照明是否完好', normal_std:'指示灯常亮、可正常启用', abnormal_hint:'指示灯损坏或不亮'},
+      {id:3, ptype:'食堂', name:'后门是否按规定锁闭', normal_std:'非作业时段保持锁闭', abnormal_hint:'后门敞开或未锁'},
+      {id:4, ptype:'食堂', name:'燃气阀门状态', normal_std:'阀门关闭、无泄漏异味', abnormal_hint:'阀门未关或有异味'},
+      {id:5, ptype:'图书馆', name:'大厅通行秩序', normal_std:'通道畅通、无占道', abnormal_hint:'占道摆摊或堆放'},
+      {id:6, ptype:'图书馆', name:'消防设施是否完好', normal_std:'灭火器、消火栓完好', abnormal_hint:'设施缺失或损坏'},
+      {id:7, ptype:'校门', name:'门禁运行状态', normal_std:'门禁正常、记录可查', abnormal_hint:'门禁故障或常开'},
+      {id:8, ptype:'校门', name:'车辆通行秩序', normal_std:'车辆有序通行', abnormal_hint:'车辆拥堵或违停'}
+    ],
+    plans: [
+      {id:1, name:'今日日常巡检', plan_date:d, ptype:'daily', team_id:1, status:'published', activity:null, created_by:2, created_at:nowStr()}
+    ],
+    tasks: [
+      {id:1, plan_id:1, point_id:1, assignee_id:3, seq:1, window:'08:30-09:30', status:'pending', checklist:'消防通道是否畅通；应急照明是否完好'},
+      {id:2, plan_id:1, point_id:2, assignee_id:3, seq:2, window:'09:40-10:40', status:'pending', checklist:'后门是否按规定锁闭；燃气阀门状态'},
+      {id:3, plan_id:1, point_id:3, assignee_id:3, seq:3, window:'10:50-11:50', status:'pending', checklist:'大厅通行秩序；消防设施是否完好'}
+    ],
+    records: [],
+    hazards: [],
+    templates: [
+      {id:1, name:'教学区日常巡检', ptype:'daily', team_id:1, point_ids:[1,3], window:'08:30-11:30', created_by:2}
+    ],
+    rules: defaultRules(),
+    integration: {platform:'站内待办', webhook:'', enabled:1},
+    msgTemplates: [
+      {type:'plan', label:'计划发布', text:'新巡检任务：{plan}，{point}（{window}）'},
+      {type:'review', label:'记录待审', text:'{user} 已提交 {point} 现场记录，请及时审核'},
+      {type:'review_result', label:'审核结果', text:'{point} 的记录{result}'},
+      {type:'hazard', label:'隐患指派/转派', text:'{hazard} {point}：{desc}'}
+    ],
+    seq: {plan:1, task:3, record:0, hazard:0, user:6, team:2, point:4, item:8, template:1, rule:5}
+  };
+}
+
+let DB;
+try {
+  DB = JSON.parse(localStorage.getItem(DB_KEY));
+  if (!DB || !DB.users || !DB.tasks) DB = seedDB();
+} catch (e) {
+  DB = seedDB();
+}
+if (!DB.templates) DB.templates = [];
+if (!DB.notifications) DB.notifications = [];
+if (!DB.reports) DB.reports = [];
+if (!DB.rules) DB.rules = defaultRules();
+if (!DB.ruleReplays) DB.ruleReplays = [];
+if (!DB.integration) DB.integration = {platform:'站内待办', webhook:'', enabled:1};
+if (!DB.msgTemplates) DB.msgTemplates = [];
+if (!DB.seq) DB.seq = {};
+(DB.tasks || []).forEach(function (t) {
+  if (!t.assignee_ids) t.assignee_ids = t.assignee_id ? [t.assignee_id] : [];
+  if (!t.mode) t.mode = 'single';
+});
+(DB.hazards || []).forEach(function (h) {
+  if (!h.transfers) h.transfers = [];
+  if (!h.related_ids) h.related_ids = [];
+});
+const pointKeywords = {'P001':['教学楼','消防通道','A栋'], 'P002':['食堂','后门','第一食堂'],
+  'P003':['图书馆','大厅'], 'P004':['北校门','校门']};
+(DB.points || []).forEach(function (pt) {
+  if (!pt.keywords || !pt.keywords.length) pt.keywords = pointKeywords[pt.code] || [];
+});
+['template','user','team','point','item','notification','report','rule','ruleReplay'].forEach(function (k) { if (!DB.seq[k]) DB.seq[k] = 0; });
+function save() { try { localStorage.setItem(DB_KEY, JSON.stringify(DB)); } catch (e) {} }
+save();
+function nid(key, arr) {
+  const max = arr && arr.length ? Math.max.apply(null, arr.map(function (x) { return x.id; })) : 0;
+  DB.seq[key] = Math.max(DB.seq[key] || 0, max) + 1;
+  return DB.seq[key];
+}
+
+function currentUser() {
+  const uid = Number(localStorage.getItem(UID_KEY) || 0);
+  return uid ? find(DB.users, uid) : null;
+}
+function login(uid) { localStorage.setItem(UID_KEY, uid); state = {view:'home', params:{}}; render(); }
+function logout() { localStorage.removeItem(UID_KEY); state = {view:'home', params:{}}; render(); }
+function resetDB() {
+  if (!confirm('确定重置为初始演示数据？当前演示操作记录将清空。')) return;
+  DB = seedDB(); save(); localStorage.removeItem(UID_KEY); state = {view:'home', params:{}}; render();
+}
+
+let state = {view:'home', params:{}};
+function go(view, params) { state = {view:view, params:params || {}}; render(); window.scrollTo(0, 0); }
+
+/* ============ 计算 ============ */
+function latestRecord(taskId) {
+  const rs = DB.records.filter(r => r.task_id === taskId).sort((a, b) => b.id - a.id);
+  return rs[0] || null;
+}
+function recordsOf(taskId) { return DB.records.filter(r => r.task_id === taskId).sort((a, b) => b.id - a.id); }
+function taskAssignees(t) {
+  if (t.assignee_ids && t.assignee_ids.length) return t.assignee_ids;
+  return t.assignee_id ? [t.assignee_id] : [];
+}
+function isAssignee(t, uid) { return taskAssignees(t).indexOf(uid) >= 0; }
+function assigneeNames(t) { return taskAssignees(t).map(function (id) { return userName(id); }).join('、'); }
+function userRecords(taskId, uid) {
+  return DB.records.filter(function (r) { return r.task_id === taskId && r.submitter_id === uid; })
+    .sort(function (a, b) { return b.id - a.id; });
+}
+function latestUserRecord(taskId, uid) { return userRecords(taskId, uid)[0] || null; }
+function taskProgress(t) {
+  const ids = taskAssignees(t);
+  let submitted = 0, approved = 0;
+  ids.forEach(function (uid) {
+    const r = latestUserRecord(t.id, uid);
+    if (r && (r.status === 'submitted' || r.status === 'approved')) submitted++;
+    if (r && r.status === 'approved') approved++;
+  });
+  return {submitted: submitted, approved: approved, total: ids.length};
+}
+function recalcTaskStatus(task) {
+  const ids = taskAssignees(task);
+  const latest = ids.map(function (uid) { return latestUserRecord(task.id, uid); });
+  if (!latest.some(Boolean)) { task.status = 'pending'; return; }
+  if (latest.some(function (r) { return r && r.status === 'rejected'; })) { task.status = 'need_supplement'; return; }
+  const allHave = latest.every(Boolean);
+  const allApproved = allHave && latest.every(function (r) { return r.status === 'approved'; });
+  if (allApproved) { task.status = 'approved'; return; }
+  const allSubmitted = allHave && latest.every(function (r) { return r.status === 'submitted' || r.status === 'approved'; });
+  task.status = allSubmitted ? 'submitted' : 'partial';
+}
+function msgText(type, vars) {
+  const tpl = (DB.msgTemplates || []).filter(function (t) { return t.type === type; })[0];
+  if (!tpl || !tpl.text) return '';
+  return tpl.text.replace(/\{(\w+)\}/g, function (m, k) { return vars[k] !== undefined ? vars[k] : m; });
+}
+function notify(toIds, type, title, body, bizType, bizId) {
+  (toIds || []).forEach(function (uid) {
+    if (!uid) return;
+    DB.notifications.push({id:nid('notification', DB.notifications), to_user:uid, type:type,
+      title:title, body:body, biz_type:bizType, biz_id:bizId, created_at:nowStr(), read:0});
+  });
+}
+function unreadCount(uid) {
+  return DB.notifications.filter(function (n) { return n.to_user === uid && !n.read; }).length;
+}
+function markNoticeRead(id) {
+  const n = find(DB.notifications, id);
+  if (n) n.read = 1;
+  save();
+}
+function managersOfTeam(teamId) {
+  return DB.users.filter(function (u) { return u.role === 'manager' && u.team_id === teamId && u.active; }).map(function (u) { return u.id; });
+}
+function noticeTarget(n) {
+  if (n.biz_type === 'task') {
+    const t = find(DB.tasks, n.biz_id);
+    if (!t) return;
+    const u = currentUser();
+    if (u.role === 'inspector') go('taskForm', {id:t.id}); else go('review', {id:t.id});
+  } else if (n.biz_type === 'hazard') {
+    go('hazard', {id:n.biz_id});
+  } else if (n.biz_type === 'plan') {
+    go('plans');
+  }
+}
+function buildReport(start, end) {
+  const m = metrics(start, end);
+  const q = qualityMetrics();
+  const points = DB.points.map(function (pt) {
+    return {code:pt.code, name:pt.name, area:pt.area,
+      hazards: DB.hazards.filter(function (h) { return h.point_id === pt.id; }).length};
+  }).filter(function (x) { return x.hazards > 0; }).sort(function (a, b) { return b.hazards - a.hazards; });
+  const teams = DB.teams.map(function (tm) {
+    const tasks = DB.tasks.filter(function (t) {
+      const p = planOfTask(t);
+      return p && p.status === 'published' && p.team_id === tm.id && t.status !== 'cancelled' && p.plan_date >= start && p.plan_date <= end;
+    });
+    return {name:tm.name, total:tasks.length,
+      submitted: tasks.filter(function (t) { return ['submitted','need_supplement','approved'].indexOf(t.status) >= 0; }).length,
+      approved: tasks.filter(function (t) { return t.status === 'approved'; }).length,
+      hazards: DB.hazards.filter(function (h) { const pt = pointOf(h.point_id); return pt && pt.team_id === tm.id; }).length};
+  });
+  const openByLevel = ['urgent','major','normal'].map(function (lv) {
+    return {level:lv, count: DB.hazards.filter(function (h) { return h.status !== 'closed' && h.level === lv; }).length};
+  });
+  return {start:start, end:end, metrics:m, quality:q, points:points, teams:teams, openByLevel:openByLevel};
+}
+function matchRule(text) {
+  const t = (text || '').toLowerCase();
+  if (!t) return null;
+  let best = null;
+  DB.rules.forEach(function (r) {
+    const words = (r.keywords || []).filter(function (k) { return k && t.indexOf(String(k).toLowerCase()) >= 0; });
+    if (!words.length) return;
+    if (!best || words.length > best.words.length) best = {rule:r, words:words};
+  });
+  if (!best) return null;
+  const r = best.rule;
+  return {rule_id:r.id, category:r.category, level:r.level, tip:r.tip,
+    words:best.words, version:r.version};
+}
+function matchPoints(text) {
+  const t = (text || '').toLowerCase();
+  if (!t) return [];
+  return DB.points.filter(function (pt) {
+    if (!pt.active) return false;
+    if (t.indexOf(pt.name.toLowerCase()) >= 0) return true;
+    if (pt.area && t.indexOf(pt.area.toLowerCase()) >= 0) return true;
+    return (pt.keywords || []).some(function (k) { return k && t.indexOf(String(k).toLowerCase()) >= 0; });
+  }).slice(0, 3);
+}
+function personWorkload(uid) {
+  const tasks = DB.tasks.filter(function (t) {
+    return isAssignee(t, uid) && ['pending','partial'].indexOf(t.status) >= 0;
+  }).length;
+  const hazards = DB.hazards.filter(function (h) {
+    return h.assignee_id === uid && ['processing','pending_verify'].indexOf(h.status) >= 0;
+  }).length;
+  return tasks + hazards;
+}
+function personPassRate(uid) {
+  const recs = DB.records.filter(function (r) { return r.submitter_id === uid; });
+  if (!recs.length) return null;
+  const approved = recs.filter(function (r) { return r.status === 'approved'; }).length;
+  return Math.round(approved / recs.length * 100);
+}
+function isOverdue(h) {
+  return h.status !== 'closed' && h.due_at && nowStr() > h.due_at;
+}
+function qualityMetrics() {
+  const tasks = DB.tasks.filter(function (t) { const p = planOfTask(t); return p && p.status === 'published' && t.status !== 'cancelled'; });
+  const withRec = tasks.filter(function (t) { return DB.records.some(function (r) { return r.task_id === t.id; }); });
+  let firstPass = 0, resub = 0;
+  withRec.forEach(function (t) {
+    const rs = DB.records.filter(function (r) { return r.task_id === t.id; }).sort(function (a, b) { return a.id - b.id; });
+    if (rs[0] && rs[0].status === 'approved') firstPass++;
+    if (rs.length > taskAssignees(t).length) resub++;
+  });
+  return {
+    reviewed: withRec.length,
+    first_pass_rate: withRec.length ? Math.round(firstPass / withRec.length * 1000) / 10 : null,
+    rejected: DB.records.filter(function (r) { return r.status === 'rejected'; }).length,
+    resubmit_tasks: resub
+  };
+}
+function metrics(start, end) {
+  const tasks = DB.tasks.filter(t => { const p = planOfTask(t); return p && p.status === 'published' && p.plan_date >= start && p.plan_date <= end; });
+  const total = tasks.length;
+  const submitted = tasks.filter(t => ['submitted','need_supplement','approved'].indexOf(t.status) >= 0).length;
+  const approved = tasks.filter(t => t.status === 'approved').length;
+  const newHz = DB.hazards.filter(h => dateOf(h.created_at) >= start && dateOf(h.created_at) <= end);
+  const closed = DB.hazards.filter(h => h.closed_at && dateOf(h.closed_at) >= start && dateOf(h.closed_at) <= end);
+  return {
+    total: total, submitted: submitted, approved: approved,
+    pending_review: tasks.filter(t => t.status === 'submitted').length,
+    new_hazards: newHz.length, closed_hazards: closed.length,
+    open_hazards: DB.hazards.filter(h => h.status !== 'closed').length,
+    submit_rate: total ? Math.round(submitted / total * 1000) / 10 : null,
+    pass_rate: total ? Math.round(approved / total * 1000) / 10 : null
+  };
+}
+function pct(v) { return v === null ? '无适用任务' : v + '%'; }
+function badge(cls, text) { return '<span class="badge ' + cls + '">' + esc(text) + '</span>'; }
+function hint(t) { return '<div class="muted small" style="margin-top:4px">' + esc(t) + '</div>'; }
+
+/* ============ 渲染入口 ============ */
+function render() {
+  const u = currentUser();
+  renderTopbar(u);
+  const app = $('app');
+  app.className = (u && u.role === 'inspector') ? 'mobile' : '';
+  if (!u) { app.innerHTML = loginView(); return; }
+  if (state.view === 'home') state.view = u.role === 'admin' ? 'admin' : (u.role === 'manager' ? 'manager' : 'inspector');
+  const views = {
+    login: loginView, admin: adminView, manager: managerView, inspector: inspectorView,
+    plans: plansView, planNew: planNewView, review: reviewView, taskForm: taskFormView,
+    hazard: hazardView, stats: statsView,
+    base: baseView, teams: teamsView, users: usersView, points: pointsView, items: itemsView,
+    notices: noticesView, reports: reportsView, drill: drillView, rules: rulesView, integration: integrationView, reportHazard: hazardReportView, data: dataView
+  };
+  const fn = views[state.view] || adminView;
+  app.innerHTML = fn(u, state.params);
+  if (state.view === 'planNew') updatePlanOptions();
+}
+
+function renderTopbar(u) {
+  const bar = $('topbar');
+  if (!u) { bar.innerHTML = ''; return; }
+  let nav = '';
+  const un = unreadCount(u.id);
+  const noticeLink = '<a href="#" onclick="go(\'notices\');return false">通知' + (un ? ' <span class="badge urgent">' + un + '</span>' : '') + '</a>';
+  if (u.role === 'admin') {
+    nav = '<a href="#" onclick="go(\'admin\');return false">驾驶舱</a>' +
+          '<a href="#" onclick="go(\'plans\');return false">计划</a>' +
+          '<a href="#" onclick="go(\'base\');return false">基础数据</a>' +
+          '<a href="#" onclick="go(\'stats\');return false">统计分析</a>' +
+          '<a href="#" onclick="go(\'reports\');return false">周报</a>' + noticeLink;
+  } else if (u.role === 'manager') {
+    nav = '<a href="#" onclick="go(\'manager\');return false">工作台</a>' +
+          '<a href="#" onclick="go(\'plans\');return false">计划</a>' +
+          '<a href="#" onclick="go(\'base\');return false">基础数据</a>' +
+          '<a href="#" onclick="go(\'stats\');return false">统计分析</a>' +
+          '<a href="#" onclick="go(\'reports\');return false">周报</a>' + noticeLink;
+  } else {
+    nav = '<a href="#" onclick="go(\'inspector\');return false">我的任务</a>' + noticeLink;
+  }
+  bar.innerHTML = '<div class="topbar"><div class="brand">校园安全智能巡检 · 离线原型</div><nav>' + nav +
+    '</nav><div class="who">' + esc(u.name) + ' · ' + RL[u.role] + (u.team_id ? ' · ' + esc(teamName(u.team_id)) : '') +
+    '<a href="#" onclick="resetDB();return false">重置数据</a><a href="#" onclick="logout();return false">退出</a></div></div>';
+}
+
+/* ============ 登录 ============ */
+function loginView() {
+  const groups = [['admin','管理员端'],['manager','巡检负责人端'],['inspector','巡检员移动端']];
+  let html = '<div class="login-wrap"><h1>校园安全智能巡检</h1>' +
+    '<p class="muted" style="text-align:center">单文件离线原型 · 选择角色进入对应工作端</p>';
+  groups.forEach(function (g) {
+    html += '<div class="card role-group"><h3>' + g[1] + '</h3>';
+    DB.users.filter(function (u) { return u.role === g[0] && u.active; }).forEach(function (u) {
+      html += '<button class="user-btn" onclick="login(' + u.id + ')"><span class="u">' + esc(u.name) +
+        '</span><span class="muted small">　' + esc(u.post || '') + (u.team_id ? ' · ' + esc(teamName(u.team_id)) : '') + '</span></button>';
+    });
+    html += '</div>';
+  });
+  html += '<p class="hint">演示提示：先用「王巡检」提交记录，再用「李负责」审核与派发隐患，最后用「张管理」查看驾驶舱与统计口径。数据存在浏览器本地，可点右上角「重置数据」恢复初始状态。</p></div>';
+  return html;
+}
+
+/* ============ 管理端驾驶舱 ============ */
+function adminView() {
+  const t = today(), ws = addDays(-6);
+  const tm = metrics(t, t), wm = metrics(ws, t);
+  const openHz = DB.hazards.filter(h => h.status !== 'closed');
+  const levelDist = ['urgent','major','normal'].map(function (lv) {
+    return {level: lv, c: openHz.filter(function (h) { return h.level === lv; }).length};
+  }).filter(function (x) { return x.c > 0; });
+  const teamStats = DB.teams.map(function (tm) {
+    const tasks = DB.tasks.filter(function (x) { const p = planOfTask(x); return p && p.status === 'published' && p.plan_date === t && p.team_id === tm.id; });
+    return {name: tm.name, total: tasks.length,
+      submitted: tasks.filter(function (x) { return ['submitted','need_supplement','approved'].indexOf(x.status) >= 0; }).length,
+      approved: tasks.filter(function (x) { return x.status === 'approved'; }).length};
+  });
+  const recent = DB.tasks.filter(function (x) { const p = planOfTask(x); return p && p.status === 'published'; })
+    .sort(function (a, b) { const pa = planOfTask(a), pb = planOfTask(b); return (pb.plan_date + '').localeCompare(pa.plan_date + '') || a.seq - b.seq; })
+    .slice(0, 12);
+
+  return '<div class="section-title"><h1>管理工作驾驶舱</h1><span class="muted small">统计日期：' + t + '（本地实时计算）</span></div>' +
+    '<div class="grid cols-4">' +
+      kpiLink(tm.total, '今日有效任务', '提交率 ' + pct(tm.submit_rate), 'all', t) +
+      kpiLink(tm.submitted, '已提交记录', '待审核 ' + tm.pending_review, 'submitted', t) +
+      kpiLink(tm.approved, '审核通过', '通过率 ' + pct(tm.pass_rate), 'approved', t) +
+      kpi(tm.open_hazards, '期末待办隐患', '今日新增 ' + tm.new_hazards + ' / 关闭 ' + tm.closed_hazards) +
+    '</div>' +
+    '<div class="card"><h3>近 7 日趋势</h3>' + trendTable() + '</div>' +
+    '<div class="grid cols-2">' +
+      '<div class="card"><h3>近 7 日运行指标</h3><table>' +
+        row2('有效任务数', wm.total) + row2('已提交数', wm.submitted) + row2('审核通过数', wm.approved) +
+        row2('任务提交率', pct(wm.submit_rate)) + row2('审核通过完成率', pct(wm.pass_rate)) +
+        row2('新增隐患 / 关闭隐患', wm.new_hazards + ' / ' + wm.closed_hazards) +
+      '</table></div>' +
+      '<div class="card"><h3>待办隐患等级分布</h3>' +
+        (levelDist.length ? '<table><tr><th>等级</th><th>数量</th></tr>' + levelDist.map(function (x) {
+          return '<tr><td>' + badge(x.level, LV[x.level]) + '</td><td>' + x.c + '</td></tr>';
+        }).join('') + '</table>' : '<p class="muted">当前没有待办隐患。</p>') +
+      '</div>' +
+    '</div>' +
+    '<div class="card"><h3>队伍工作量（今日）</h3>' +
+      (teamStats.some(function (x) { return x.total; }) ?
+        '<table><tr><th>队伍</th><th>任务数</th><th>已提交</th><th>已通过</th></tr>' + teamStats.map(function (x) {
+          return '<tr><td>' + esc(x.name) + '</td><td>' + x.total + '</td><td>' + x.submitted + '</td><td>' + x.approved + '</td></tr>';
+        }).join('') + '</table>' : '<p class="muted">今日暂无已发布任务。</p>') +
+    '</div>' +
+    '<div class="card"><h3>最近任务</h3><table><tr><th>日期</th><th>点位</th><th>执行人</th><th>状态</th><th></th></tr>' +
+      recent.map(function (x) {
+        return '<tr><td>' + planOfTask(x).plan_date + '</td><td>' + esc(pointName(x.point_id)) + '</td><td>' + esc(assigneeNames(x)) +
+          '</td><td>' + badge(x.status, TS[x.status]) + '</td><td class="right"><a href="#" onclick="go(\'review\',{id:' + x.id + '});return false">查看</a></td></tr>';
+      }).join('') +
+    '</table></div>';
+}
+function kpi(num, label, sub) {
+  return '<div class="kpi"><div class="num">' + num + '</div><div class="label">' + label + '</div>' + (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div>';
+}
+function kpiLink(num, label, sub, group, date) {
+  return '<a class="kpi" style="display:block;text-decoration:none;color:inherit" href="#" onclick="go(\'drill\',{group:\'' + group + '\',date:\'' + date + '\'});return false">' +
+    '<div class="num">' + num + '</div><div class="label">' + label + '</div>' + (sub ? '<div class="sub">' + sub + '</div>' : '') + '</a>';
+}
+function trendTable() {
+  let rows = '';
+  for (let i = 6; i >= 0; i--) {
+    const d = addDays(-i);
+    const m = metrics(d, d);
+    const newHz = DB.hazards.filter(function (h) { return dateOf(h.created_at) === d; }).length;
+    const w = m.total ? Math.round(m.submitted / m.total * 100) : 0;
+    rows += '<tr><td>' + d + '</td><td>' + m.total + '</td><td><span class="bar" style="width:' + w + '%"></span>' + m.submitted + '</td>' +
+      '<td>' + m.approved + '</td><td>' + newHz + '</td></tr>';
+  }
+  return '<table><tr><th>日期</th><th>有效任务</th><th>已提交</th><th>已通过</th><th>新增隐患</th></tr>' + rows + '</table>';
+}
+function row2(k, v) { return '<tr><td>' + k + '</td><td>' + v + '</td></tr>'; }
+
+/* ============ 负责人端 ============ */
+function managerView(u) {
+  const team = u.team_id;
+  const review = DB.tasks.filter(function (t) { const p = planOfTask(t); return p && p.team_id === team && t.status === 'submitted'; });
+  const needFix = DB.tasks.filter(function (t) { const p = planOfTask(t); return p && p.team_id === team && t.status === 'need_supplement'; });
+  const partial = DB.tasks.filter(function (t) { const p = planOfTask(t); return p && p.team_id === team && t.status === 'partial'; });
+  const hazards = DB.hazards.filter(function (h) { const pt = pointOf(h.point_id); return pt && pt.team_id === team; })
+    .sort(function (a, b) { const order = {pending_assign:0, pending_verify:1, processing:2, closed:3}; return order[a.status] - order[b.status] || b.id - a.id; });
+  const open = hazards.filter(function (h) { return h.status !== 'closed'; });
+
+  return '<h1>巡检负责人工作台</h1>' +
+    '<div class="grid cols-4">' +
+      kpi(review.length, '待审核记录', '') +
+      kpi(needFix.length, '需补充任务', '') +
+      kpi(open.filter(function (h) { return h.status === 'pending_assign'; }).length, '待指派隐患', '') +
+      kpi(open.filter(function (h) { return h.status === 'pending_verify'; }).length, '待核实隐患', '') +
+    '</div>' +
+    (open.some(isOverdue) ? '<p class="hint">当前有 ' + open.filter(isOverdue).length + ' 项隐患已超过办理时限，请优先督办。</p>' : '') +
+    '<div class="card"><h3>待审核记录</h3>' +
+      (review.length ? '<table><tr><th>日期</th><th>点位</th><th>执行人</th><th>时间窗</th><th></th></tr>' + review.map(function (t) {
+        return '<tr><td>' + planOfTask(t).plan_date + '</td><td>' + esc(pointName(t.point_id)) + '</td><td>' + esc(assigneeNames(t)) +
+          '</td><td>' + esc(t.window) + '</td><td class="right"><a class="btn small" href="#" onclick="go(\'review\',{id:' + t.id + '});return false">审核</a></td></tr>';
+      }).join('') + '</table>' : '<p class="muted">暂无待审核记录。</p>') +
+    '</div>' +
+    '<div class="card"><h3>共同执行进行中</h3>' +
+      (partial.length ? '<table><tr><th>日期</th><th>点位</th><th>执行人</th><th>进度</th><th></th></tr>' + partial.map(function (t) {
+        const pg = taskProgress(t);
+        return '<tr><td>' + planOfTask(t).plan_date + '</td><td>' + esc(pointName(t.point_id)) + '</td><td>' + esc(assigneeNames(t)) +
+          '</td><td>已提交 ' + pg.submitted + '/' + pg.total + '</td><td class="right"><a href="#" onclick="go(\'review\',{id:' + t.id + '});return false">查看</a></td></tr>';
+      }).join('') + '</table>' : '<p class="muted">没有部分提交的共同执行任务。</p>') +
+    '</div>' +
+    '<div class="card"><h3>需补充任务</h3>' +
+      (needFix.length ? '<table><tr><th>日期</th><th>点位</th><th>执行人</th><th></th></tr>' + needFix.map(function (t) {
+        return '<tr><td>' + planOfTask(t).plan_date + '</td><td>' + esc(pointName(t.point_id)) + '</td><td>' + esc(assigneeNames(t)) +
+          '</td><td class="right"><a href="#" onclick="go(\'review\',{id:' + t.id + '});return false">查看</a></td></tr>';
+      }).join('') + '</table>' : '<p class="muted">没有退回待补充的任务。</p>') +
+    '</div>' +
+    '<div class="card"><h3>隐患处置</h3>' +
+      (open.length ? '<table><tr><th>编号</th><th>点位</th><th>等级</th><th>状态</th><th>时限</th><th>处理人</th><th></th></tr>' + open.map(function (h) {
+        return '<tr><td>HZ' + String(h.id).padStart(4, '0') + '</td><td>' + esc(pointName(h.point_id)) + '</td><td>' + badge(h.level, LV[h.level]) +
+          '</td><td>' + badge(h.status, HS[h.status]) + '</td><td class="small">' + (h.due_at ? esc(h.due_at) + (isOverdue(h) ? ' ' + badge('urgent', '超时') : '') : '—') +
+          '</td><td>' + esc(h.assignee_id ? userName(h.assignee_id) : '—') +
+          '</td><td class="right"><a class="btn small ' + (h.status !== 'pending_assign' ? 'ghost' : '') + '" href="#" onclick="go(\'hazard\',{id:' + h.id + '});return false">' +
+          (h.status === 'pending_assign' ? '指派' : (h.status === 'pending_verify' ? '核实' : '查看')) + '</a></td></tr>';
+      }).join('') + '</table>' : '<p class="muted">当前没有待办隐患。</p>') +
+    '</div>';
+}
+
+/* ============ 巡检员端 ============ */
+function inspectorView(u) {
+  const tasks = DB.tasks.filter(function (t) { const p = planOfTask(t); return isAssignee(t, u.id) && p && p.status === 'published'; })
+    .sort(function (a, b) { return (planOfTask(b).plan_date + '').localeCompare(planOfTask(a).plan_date + '') || a.seq - b.seq; });
+  const hazards = DB.hazards.filter(function (h) { return h.assignee_id === u.id && (h.status === 'processing' || h.status === 'pending_verify'); });
+  return '<h1>我的巡检任务</h1>' +
+    '<div class="card"><div class="section-title"><h3>独立隐患上报</h3>' +
+      '<a class="btn" href="#" onclick="go(\'reportHazard\');return false">立即上报</a></div>' +
+      '<p class="muted small">不依赖巡检计划，发现隐患可直接上报，提交后进入待指派。</p></div>' +
+    '<div class="grid cols-3">' +
+      kpi(tasks.filter(function (t) { return t.status === 'pending'; }).length, '待执行', '') +
+      kpi(tasks.filter(function (t) { return t.status === 'submitted' || t.status === 'need_supplement'; }).length, '审核中 / 待补充', '') +
+      kpi(tasks.filter(function (t) { return t.status === 'approved'; }).length, '已通过', '') +
+    '</div>' +
+    '<h2>巡检任务</h2>' +
+    (tasks.length ? tasks.map(function (t) {
+      const my = latestUserRecord(t.id, u.id);
+      const prog = taskProgress(t);
+      const canEdit = ['pending','partial','need_supplement'].indexOf(t.status) >= 0 && (!my || my.status === 'rejected');
+      const label = my && my.status === 'rejected' ? '补充并重报' : (canEdit ? '去检查' : '查看');
+      const myText = my ? (my.status === 'rejected' ? '我的记录已退回' : (my.status === 'approved' ? '我的记录已通过' : '我的记录待审核')) : '我尚未提交';
+      return '<div class="card"><div class="section-title"><h3>' + esc(pointName(t.point_id)) + '</h3>' + badge(t.status, TS[t.status]) + '</div>' +
+        '<div class="meta"><span>' + planOfTask(t).plan_date + '</span><span>' + esc(t.window) + '</span><span>' + esc(pointOf(t.point_id).area) + '</span></div>' +
+        (prog.total > 1 ? '<p class="muted small">共同执行：已提交 ' + prog.submitted + '/' + prog.total + '，已通过 ' + prog.approved + '/' + prog.total + ' · ' + myText + '</p>' : '') +
+        '<p class="muted small">' + esc(t.checklist) + '</p>' +
+        '<a class="btn ' + (canEdit ? '' : 'ghost') + '" href="#" onclick="go(\'taskForm\',{id:' + t.id + '});return false">' + label + '</a></div>';
+    }).join('') : '<div class="card"><p class="muted">今天没有分配给你的巡检任务。</p></div>') +
+    '<h2>待处理隐患</h2>' +
+    (hazards.length ? hazards.map(function (h) {
+      return '<div class="card"><div class="section-title"><h3>' + esc(pointName(h.point_id)) + '</h3>' + badge(h.status, HS[h.status]) + '</div>' +
+        '<div class="meta"><span>' + badge(h.level, LV[h.level]) + '</span>' + (h.due_at ? '<span>时限：' + esc(h.due_at) + '</span>' : '') + '</div>' +
+        '<p>' + esc(h.description) + '</p>' +
+        '<a class="btn ' + (h.status !== 'processing' ? 'ghost' : '') + '" href="#" onclick="go(\'hazard\',{id:' + h.id + '});return false">' +
+        (h.status === 'processing' ? '提交处理反馈' : '查看进度') + '</a></div>';
+    }).join('') : '<div class="card"><p class="muted">暂未指派给你的隐患。</p></div>');
+}
+
+/* ============ 计划 ============ */
+function plansView(u) {
+  let plans = DB.plans.slice();
+  if (u.role === 'manager') plans = plans.filter(function (p) { return p.team_id === u.team_id; });
+  plans.sort(function (a, b) { return (b.plan_date + '').localeCompare(a.plan_date + '') || b.id - a.id; });
+  return '<div class="section-title"><h1>巡检计划</h1><a class="btn" href="#" onclick="go(\'planNew\');return false">新建计划</a></div>' +
+    '<div class="card"><table><tr><th>计划</th><th>日期</th><th>类型</th><th>队伍</th><th>任务数</th><th>状态</th><th></th></tr>' +
+    (plans.length ? plans.map(function (p) {
+      const count = DB.tasks.filter(function (t) { return t.plan_id === p.id; }).length;
+      return '<tr><td>' + esc(p.name) + (p.activity ? '<div class="small muted">活动：' + esc(p.activity) + '</div>' : '') +
+        '</td><td>' + p.plan_date + '</td><td>' + PT[p.ptype] + '</td><td>' + esc(teamName(p.team_id)) + '</td><td>' + count + '</td>' +
+        '<td>' + (p.status === 'published' ? badge('approved', '已发布')
+          : (p.status === 'cancelled' ? badge('pending', '已取消') : badge('pending', '草稿'))) + '</td>' +
+        '<td class="right">' + (p.status === 'draft'
+          ? '<button class="btn small" onclick="publishPlan(' + p.id + ')">发布</button>'
+          : (p.status === 'published' ? '<a href="#" onclick="cancelPlan(' + p.id + ');return false">取消</a>' : '<span class="small muted">—</span>')) + '</td></tr>';
+    }).join('') : '<tr><td colspan="7" class="muted">暂无计划</td></tr>') +
+    '</table></div>';
+}
+function publishPlan(id) {
+  const p = find(DB.plans, id);
+  if (!p) return;
+  p.status = 'published';
+  DB.tasks.filter(function (t) { return t.plan_id === id; }).forEach(function (t) {
+    notify(taskAssignees(t), 'plan', '新巡检任务：' + p.name,
+      msgText('plan', {plan:p.name, point:pointName(t.point_id), window:t.window}) ||
+      (pointName(t.point_id) + '（' + t.window + '），请在移动端按时完成'), 'task', t.id);
+  });
+  save(); go('plans');
+}
+function cancelPlan(id) {
+  const p = find(DB.plans, id);
+  if (!p || p.status !== 'published') return;
+  const reason = prompt('请输入取消原因（必填）');
+  if (!reason || !reason.trim()) return;
+  p.status = 'cancelled';
+  p.cancel_reason = reason.trim();
+  DB.tasks.forEach(function (t) {
+    if (t.plan_id === id && t.status === 'pending') t.status = 'cancelled';
+  });
+  save(); go('plans');
+}
+
+function planNewView(u) {
+  const teams = u.role === 'admin' ? DB.teams : DB.teams.filter(function (t) { return t.id === u.team_id; });
+  const tpls = DB.templates.filter(function (t) { return u.role === 'admin' || t.team_id === u.team_id; });
+  const tplOptions = tpls.length
+    ? tpls.map(function (t) { return '<option value="' + t.id + '">' + esc(t.name) + '</option>'; }).join('')
+    : '<option value="">暂无模板</option>';
+  const initTeam = teams.length ? teams[0].id : 0;
+  const initPeople = DB.users.filter(function (x) { return x.team_id === initTeam && x.active && (x.role === 'inspector' || x.role === 'manager'); });
+  const initPoints = DB.points.filter(function (x) { return x.team_id === initTeam && x.active; });
+  const initPeopleOpts = initPeople.map(function (x) { return '<option value="' + x.id + '">' + esc(x.name) + '（' + RL[x.role] + '）</option>'; }).join('');
+  const initPeopleBoxes = initPeople.map(function (x) {
+    return '<label class="checkbox"><input type="checkbox" name="pl_assignee_box" value="' + x.id + '"><span><strong>' + esc(x.name) +
+      '</strong><span class="muted small">' + RL[x.role] + ' · ' + esc(teamName(x.team_id)) + '</span></span></label>';
+  }).join('');
+  const initPointBoxes = initPoints.map(function (x) {
+    return '<label class="checkbox"><input type="checkbox" name="pl_point" value="' + x.id + '"><span><strong>' + esc(x.name) +
+      '</strong><span class="muted small">' + x.code + ' · ' + esc(x.area) + ' · ' + esc(x.ptype) + '</span></span></label>';
+  }).join('');
+  return '<h1>新建巡检计划</h1><form class="card" onsubmit="return createPlan(event)">' +
+    '<div class="inline" style="margin-bottom:14px"><span class="muted small">从模板载入</span>' +
+      '<select id="pl_template" style="width:280px">' + tplOptions + '</select>' +
+      '<button type="button" class="btn ghost small" onclick="applyTemplate()"' + (tpls.length ? '' : ' disabled') + '>载入模板</button></div>' +
+    '<label class="field"><span>计划名称</span><input type="text" id="pl_name" placeholder="例如：今日日常巡检" required></label>' +
+    '<div class="grid cols-2">' +
+      '<label class="field"><span>计划日期</span><input type="date" id="pl_date" value="' + today() + '" required></label>' +
+      '<label class="field"><span>任务类型</span><select id="pl_type">' +
+        Object.keys(PT).map(function (k) { return '<option value="' + k + '">' + PT[k] + '</option>'; }).join('') + '</select></label>' +
+      '<label class="field"><span>责任队伍</span><select id="pl_team" onchange="updatePlanOptions()">' +
+        teams.map(function (t) { return '<option value="' + t.id + '">' + esc(t.name) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="field"><span>时间窗</span><input type="text" id="pl_window" value="08:30-11:30">' +
+        hint('格式 HH:MM-HH:MM，如：08:30-11:30。') + '</label>' +
+      '<label class="field"><span>活动标识（重大活动填写）</span><input type="text" id="pl_activity" placeholder="例如：校运动会保障"></label>' +
+    '</div>' +
+    '<label class="field"><span>执行方式</span><div class="inline">' +
+      '<label><input type="radio" name="pl_mode" value="single" checked onchange="updatePlanOptions()"> 单人执行</label>' +
+      '<label><input type="radio" name="pl_mode" value="joint" onchange="updatePlanOptions()"> 共同执行（必报人员）</label></div></label>' +
+    '<label class="field" id="pl_single_wrap"><span>执行人</span><select id="pl_assignee">' + initPeopleOpts + '</select></label>' +
+    '<label class="field" id="pl_joint_wrap" style="display:none"><span>必报人员（至少 2 人）</span><div id="pl_assignees">' + initPeopleBoxes + '</div></label>' +
+    '<h3 style="margin-top:8px">选择巡检点位</h3><div class="grid cols-2" id="pl_points">' + initPointBoxes + '</div>' +
+    '<label class="field"><span><input type="checkbox" id="pl_save_tpl"> 同时保存为计划模板</span></label>' +
+    '<div class="actions"><button class="btn" type="submit">保存为草稿</button>' +
+    '<a class="btn ghost" href="#" onclick="go(\'plans\');return false">返回</a></div>' +
+    '<p class="hint" style="margin-top:12px">保存后需在计划列表点击「发布」，任务才会下发到巡检员移动端。</p></form>';
+}
+function applyTemplate() {
+  const t = find(DB.templates, Number($('pl_template').value));
+  if (!t) return;
+  $('pl_team').value = t.team_id;
+  updatePlanOptions();
+  $('pl_type').value = t.ptype;
+  $('pl_window').value = t.window;
+  if (!$('pl_name').value) $('pl_name').value = t.name;
+  Array.prototype.slice.call(document.querySelectorAll('input[name=pl_point]')).forEach(function (box) {
+    box.checked = t.point_ids.indexOf(Number(box.value)) >= 0;
+  });
+}
+function toMinutes(s) {
+  const m = /^(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})$/.exec((s || '').trim());
+  if (!m) return null;
+  return [Number(m[1]) * 60 + Number(m[2]), Number(m[3]) * 60 + Number(m[4])];
+}
+function overlapWindow(a, b) {
+  const x = toMinutes(a), y = toMinutes(b);
+  if (!x || !y) return false;
+  return x[0] < y[1] && y[0] < x[1];
+}
+function planMode() {
+  const r = document.querySelector('input[name=pl_mode]:checked');
+  return r ? r.value : 'single';
+}
+function updatePlanOptions() {
+  const teamId = Number($('pl_team').value);
+  const people = DB.users.filter(function (x) { return x.team_id === teamId && (x.role === 'inspector' || x.role === 'manager') && x.active; });
+  $('pl_assignee').innerHTML = people.map(function (x) { return '<option value="' + x.id + '">' + esc(x.name) + '（' + RL[x.role] + '）</option>'; }).join('');
+  $('pl_assignees').innerHTML = people.map(function (x) {
+    return '<label class="checkbox"><input type="checkbox" name="pl_assignee_box" value="' + x.id + '"><span><strong>' + esc(x.name) +
+      '</strong><span class="muted small">' + RL[x.role] + ' · ' + esc(teamName(x.team_id)) + '</span></span></label>';
+  }).join('');
+  const mode = planMode();
+  if ($('pl_single_wrap')) $('pl_single_wrap').style.display = mode === 'single' ? 'block' : 'none';
+  if ($('pl_joint_wrap')) $('pl_joint_wrap').style.display = mode === 'joint' ? 'block' : 'none';
+  const points = DB.points.filter(function (p) { return p.team_id === teamId && p.active; });
+  $('pl_points').innerHTML = points.map(function (p) {
+    return '<label class="checkbox"><input type="checkbox" name="pl_point" value="' + p.id + '"><span><strong>' + esc(p.name) +
+      '</strong><span class="muted small">' + p.code + ' · ' + esc(p.area) + ' · ' + esc(p.ptype) + '</span></span></label>';
+  }).join('');
+}
+function createPlan(ev) {
+  ev.preventDefault();
+  const name = $('pl_name').value.trim();
+  const teamId = Number($('pl_team').value);
+  const mode = planMode();
+  const assigneeIds = mode === 'joint'
+    ? Array.prototype.slice.call(document.querySelectorAll('input[name=pl_assignee_box]:checked')).map(function (x) { return Number(x.value); })
+    : [Number($('pl_assignee').value)];
+  const pointIds = Array.prototype.slice.call(document.querySelectorAll('input[name=pl_point]:checked')).map(function (x) { return Number(x.value); });
+  if (!name || !teamId || !assigneeIds.length || !assigneeIds[0] || !pointIds.length) { alert('请填写计划名称，并选择队伍、执行人和至少一个点位'); return false; }
+  if (mode === 'joint' && assigneeIds.length < 2) { alert('共同执行至少选择 2 名必报人员'); return false; }
+  const planDate = $('pl_date').value || today();
+  const win = $('pl_window').value || '08:30-11:30';
+  if (!toMinutes(win)) { alert('时间窗格式应为 HH:MM-HH:MM，如 08:30-11:30'); return false; }
+  const conflicts = DB.tasks.filter(function (t) {
+    const p = planOfTask(t);
+    if (!p || p.status === 'cancelled' || p.plan_date !== planDate) return false;
+    if (!taskAssignees(t).some(function (id) { return assigneeIds.indexOf(id) >= 0; }) || t.status === 'cancelled') return false;
+    return overlapWindow(t.window, win);
+  });
+  if (conflicts.length) {
+    const names = conflicts.map(function (t) { return pointName(t.point_id) + '（' + t.window + '）'; }).join('、');
+    if (!confirm('执行人在该时间窗已有任务：' + names + '。仍要保存吗？')) return false;
+  }
+  const planId = nid('plan', DB.plans);
+  DB.plans.push({id:planId, name:name, plan_date:planDate, ptype:$('pl_type').value,
+    team_id:teamId, status:'draft', activity:$('pl_activity').value.trim() || null,
+    created_by:currentUser().id, created_at:nowStr()});
+  pointIds.forEach(function (pid, idx) {
+    const pt = pointOf(pid);
+    const checklist = DB.checkItems.filter(function (c) { return c.ptype === pt.ptype; }).map(function (c) { return c.name; }).join('；') || '现场检查';
+    DB.tasks.push({id:nid('task', DB.tasks), plan_id:planId, point_id:pid, assignee_id:assigneeIds[0],
+      assignee_ids:assigneeIds.slice(), mode:mode, seq:idx + 1, window:win, status:'pending', checklist:checklist});
+  });
+  if ($('pl_save_tpl') && $('pl_save_tpl').checked) {
+    DB.templates.push({id:nid('template', DB.templates), name:name, ptype:$('pl_type').value,
+      team_id:teamId, point_ids:pointIds, window:win, created_by:currentUser().id});
+  }
+  save(); go('plans');
+  return false;
+}
+
+/* ============ 审核 ============ */
+function reviewView(u, params) {
+  const task = find(DB.tasks, params.id);
+  if (!task) return '<div class="card"><p class="muted">任务不存在。</p></div>';
+  if (u.role === 'inspector') return '<div class="card"><p class="muted">当前账号无权审核记录。</p></div>';
+  const plan = planOfTask(task);
+  if (u.role === 'manager' && plan.team_id !== u.team_id) return '<div class="card"><p class="muted">该任务不在你的负责范围内。</p></div>';
+  const ids = taskAssignees(task);
+  const progress = taskProgress(task);
+
+  let html = '<h1>审核巡检记录</h1>' +
+    '<div class="card"><div class="meta"><span>计划：' + esc(plan.name) + '</span><span>日期：' + plan.plan_date + '</span>' +
+    '<span>点位：' + esc(pointOf(task.point_id).code) + ' ' + esc(pointName(task.point_id)) + '</span><span>执行人：' + esc(assigneeNames(task)) + '</span>' +
+    '<span>时间窗：' + esc(task.window) + '</span><span>状态：' + badge(task.status, TS[task.status]) + '</span></div>' +
+    (progress.total > 1 ? '<p class="muted small">共同执行：已提交 ' + progress.submitted + '/' + progress.total + '，已通过 ' + progress.approved + '/' + progress.total + '</p>' : '') +
+    '<h3>检查事项</h3><p>' + esc(task.checklist) + '</p>' +
+    '<p class="muted small">位置：' + esc(pointOf(task.point_id).area) + ' · ' + esc(pointOf(task.point_id).location) + '</p></div>';
+
+  ids.forEach(function (uid) {
+    const r = latestUserRecord(task.id, uid);
+    if (!r) {
+      html += '<div class="card"><div class="section-title"><h3>' + esc(userName(uid)) + '</h3>' + badge('pending', '未提交') + '</div><p class="muted">该必报人员尚未提交现场记录。</p></div>';
+      return;
+    }
+    const hazard = DB.hazards.filter(function (h) { return h.record_id === r.id; })[0];
+    const canReview = (u.role === 'admin' || u.role === 'manager') && r.status === 'submitted';
+    const statusCls = r.status === 'rejected' ? 'rejected' : r.status;
+    const statusTxt = r.status === 'rejected' ? '已退回' : TS[r.status];
+    html += '<div class="card"><div class="section-title"><h3>' + esc(userName(uid)) + ' 的现场记录</h3>' + badge(statusCls, statusTxt) + '</div>' +
+      '<div class="meta"><span>提交时间：' + esc(r.created_at) + '</span><span>' + RS[r.result] + '</span>' +
+      (r.level ? '<span>建议等级：' + badge(r.level, LV[r.level]) + '</span>' : '') + '</div>' +
+      '<p>' + esc(r.description || '现场检查未发现异常。') + '</p>' +
+      (r.rule_result ? '<p class="hint" style="margin-top:8px">规则提示：' + esc(r.rule_result.category) + ' · 建议等级 ' + badge(r.rule_result.level, LV[r.rule_result.level]) +
+        ' · 命中词 ' + esc((r.rule_result.words || []).join('、')) + ' · 规则版本 ' + esc(r.rule_result.version) +
+        '　人工等级：' + badge(r.level || 'normal', LV[r.level || 'normal']) + '</p>' : '') +
+      (r.location_info ? '<p class="muted small">' + esc(r.location_info) + '</p>' : '') +
+      (r.photo ? '<img class="photo" src="' + r.photo + '" alt="现场照片">' : '') +
+      (hazard ? '<p class="muted small">关联隐患 HZ' + String(hazard.id).padStart(4, '0') + ' ' + badge(hazard.status, HS[hazard.status]) +
+        ' <a href="#" onclick="go(\'hazard\',{id:' + hazard.id + '});return false">进入处置</a></p>' : '') +
+      (r.review_comment ? '<p class="hint" style="margin-top:10px">审核意见：' + esc(r.review_comment) + '</p>' : '') +
+      (canReview ? '<label class="field" style="margin-top:12px"><span>审核意见（退回复填）</span><textarea id="rc_' + r.id + '" placeholder="例如：照片未反映检查对象，请补充通道全景照片"></textarea></label>' +
+        '<div class="actions"><button class="btn" onclick="reviewRecord(' + r.id + ',\'approve\')">审核通过</button>' +
+        '<button class="btn danger" onclick="reviewRecord(' + r.id + ',\'reject\')">退回补充</button></div>' : '') +
+      '</div>';
+  });
+  return html;
+}
+function reviewRecord(recordId, action) {
+  const r = find(DB.records, recordId);
+  if (!r || r.status !== 'submitted') { alert('该记录当前不可审核'); return; }
+  const task = find(DB.tasks, r.task_id);
+  if (!task) return;
+  let box = $('rc_' + recordId);
+  if ((!box || !box.value) && $('rc_comment') && $('rc_comment').value) box = $('rc_comment');
+  const comment = box ? box.value.trim() : '';
+  if (action === 'reject' && !comment) { alert('退回需填写具体补充要求'); return; }
+  r.status = action === 'approve' ? 'approved' : 'rejected';
+  r.reviewer_id = currentUser().id;
+  r.review_comment = comment;
+  r.reviewed_at = nowStr();
+  notify([r.submitter_id], 'review_result',
+    action === 'approve' ? '记录已通过' : '记录被退回',
+    msgText('review_result', {point:pointName(task.point_id), result: action === 'approve' ? '审核通过' : '需补充：' + comment}) ||
+    (pointName(task.point_id) + (action === 'approve' ? ' 的记录审核通过' : ' 的记录需补充：' + comment)),
+    'task', task.id);
+  recalcTaskStatus(task);
+  save(); render();
+}
+function doReview(taskId, action) {
+  const r = latestRecord(taskId);
+  if (r) reviewRecord(r.id, action);
+}
+/* ============ 现场填报 ============ */
+let currentLoc = null;
+let submitting = false;
+function draftKey(taskId) { return 'campus_draft_' + (currentUser() ? currentUser().id : 0) + '_' + taskId; }
+function draftFor(taskId) {
+  try { return JSON.parse(localStorage.getItem(draftKey(taskId)) || 'null'); } catch (e) { return null; }
+}
+function saveDraft(taskId) {
+  const r = document.querySelector('input[name=tf_result]:checked');
+  const desc = $('tf_desc');
+  const lv = $('tf_level');
+  const d = {
+    result: r ? r.value : 'normal',
+    description: desc ? desc.value : '',
+    level: lv ? lv.value : 'normal'
+  };
+  if (currentLoc) d.loc = currentLoc;
+  try { localStorage.setItem(draftKey(taskId), JSON.stringify(d)); } catch (e) {}
+}
+function clearDraft(taskId) {
+  try { localStorage.removeItem(draftKey(taskId)); } catch (e) {}
+}
+function locText(l) {
+  return (l.simulated ? '模拟定位' : '定位') + ' · 时间 ' + l.time + ' · 精度约 ' + l.accuracy + ' 米 · 距点位约 ' + l.dist + ' 米';
+}
+function ruleHintHTML(text, task) {
+  const m = matchRule(text);
+  const pts = matchPoints(text);
+  let html = '';
+  if (m) {
+    html += '<div><strong>规则提示：</strong>' + esc(m.category) + ' · 建议等级 ' + badge(m.level, LV[m.level]) + ' · ' + esc(m.tip) +
+      '<div class="muted small">命中：' + esc(m.words.join('、')) + ' · 规则版本 ' + esc(m.version) + '</div>' +
+      '<button type="button" class="btn ghost small" style="margin-top:6px" onclick="applyRuleLevel(' + (task ? task.id : 0) + ')">采纳建议等级</button></div>';
+  } else {
+    html = '<div class="muted small">未命中规则，可按现场事实选择等级。</div>';
+  }
+  if (pts.length) {
+    html += '<div style="margin-top:6px"><strong>地点提示：</strong>' + pts.map(function (p) { return esc(p.name) + '（' + esc(p.area) + '）'; }).join('、');
+    if (task && pts.some(function (p) { return p.id !== task.point_id; })) html += ' <span class="muted small">与任务点位不一致，请核对</span>';
+    html += '</div>';
+  }
+  return html;
+}
+function updateRuleHint(taskId) {
+  const el = $('tf_rule');
+  if (el) el.innerHTML = ruleHintHTML($('tf_desc').value, find(DB.tasks, taskId));
+}
+function applyRuleLevel(taskId) {
+  const m = matchRule($('tf_desc').value);
+  if (!m) return;
+  $('tf_level').value = m.level;
+  saveDraft(taskId);
+  updateRuleHint(taskId);
+}
+function getLocation(taskId) {
+  const box = $('tf_loc');
+  if (box) box.textContent = '定位中…';
+  function apply(lat, lng, acc, sim) {
+    currentLoc = {lat:lat, lng:lng, accuracy:acc, dist:String(5 + Math.round(Math.random() * 45)), time:nowStr(), simulated:!!sim};
+    if (box) box.textContent = locText(currentLoc);
+    saveDraft(taskId);
+  }
+  if (typeof navigator !== 'undefined' && navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition(
+      function (pos) { apply(pos.coords.latitude, pos.coords.longitude, Math.round(pos.coords.accuracy || 20), false); },
+      function () { apply(0, 0, 20, true); },
+      {timeout:5000}
+    );
+  } else {
+    setTimeout(function () { apply(0, 0, 8 + Math.round(Math.random() * 10), true); }, 400);
+  }
+}
+
+function taskFormView(u, params) {
+  const task = find(DB.tasks, params.id);
+  if (!task) return '<div class="card"><p class="muted">任务不存在。</p></div>';
+  if (!isAssignee(task, u.id)) return '<div class="card"><p class="muted">该任务不属于当前账号。</p></div>';
+  const myRecords = userRecords(task.id, u.id);
+  const my = myRecords[0] || null;
+  const progress = taskProgress(task);
+  const pt = pointOf(task.point_id);
+  const draft = draftFor(task.id);
+  currentLoc = draft && draft.loc ? draft.loc : null;
+  const dResult = draft && draft.result === 'abnormal' ? 'abnormal' : 'normal';
+  const draftDesc = draft ? (draft.description || '') : '';
+  const dDesc = esc(draftDesc);
+  const dLevel = draft ? draft.level : 'normal';
+  let html = '<h1>现场填报</h1><div class="card"><div class="section-title"><h3>' + esc(pt.name) + '</h3>' + badge(task.status, TS[task.status]) + '</div>' +
+    '<div class="meta"><span>' + pt.code + '</span><span>' + planOfTask(task).plan_date + '</span><span>' + esc(task.window) + '</span></div>' +
+    (progress.total > 1 ? '<p class="muted small">共同执行：已提交 ' + progress.submitted + '/' + progress.total + '，已通过 ' + progress.approved + '/' + progress.total + '</p>' : '') +
+    '<p class="muted small">位置：' + esc(pt.area) + ' · ' + esc(pt.location) + '</p><h3 style="margin-top:12px">检查事项</h3><p>' + esc(task.checklist) + '</p></div>';
+
+  if (my && my.status === 'rejected') {
+    html += '<div class="card"><h3>上次退回意见</h3><p>' + esc(my.review_comment || '') + '</p>' +
+      '<p class="muted small">上次提交：' + esc(my.created_at) + ' · ' + RS[my.result] + '</p>' +
+      (my.photo ? '<img class="photo" src="' + my.photo + '" alt="上次照片">' : '') + '</div>';
+  }
+
+  const canEdit = (['pending','partial','need_supplement'].indexOf(task.status) >= 0) && (!my || my.status === 'rejected');
+  if (canEdit) {
+    const levelOptions = ['normal','major','urgent'].map(function (lv) {
+      return '<option value="' + lv + '"' + (dLevel === lv ? ' selected' : '') + '>' + LV[lv] + '</option>';
+    }).join('');
+    html += '<form class="card" onsubmit="return submitTask(event,' + task.id + ')"><h3>检查结果</h3>' +
+      '<div class="inline" style="margin-bottom:14px">' +
+        '<label><input type="radio" name="tf_result" value="normal"' + (dResult === 'normal' ? ' checked' : '') + ' onchange="saveDraft(' + task.id + ')"> 正常</label>' +
+        '<label><input type="radio" name="tf_result" value="abnormal"' + (dResult === 'abnormal' ? ' checked' : '') + ' onchange="saveDraft(' + task.id + ')"> 发现异常</label></div>' +
+      '<label class="field"><span>情况说明（异常必填）</span><textarea id="tf_desc" oninput="updateRuleHint(' + task.id + ');saveDraft(' + task.id + ')" placeholder="例如：消防通道内堆放纸箱，通行宽度不足">' + dDesc + '</textarea></label>' +
+      '<div id="tf_rule" class="hint" style="margin-bottom:14px">' + ruleHintHTML(draftDesc, task) + '</div>' +
+      '<label class="field"><span>异常等级（发现异常时选择）</span><select id="tf_level" onchange="saveDraft(' + task.id + ')">' + levelOptions + '</select></label>' +
+      '<label class="field"><span>现场照片（必填）</span><input type="file" id="tf_photo" accept="image/*" capture="environment" required onchange="previewPhoto(this,\'tf_preview\')"></label>' +
+      '<div id="tf_preview"></div>' +
+      '<div class="field"><span>定位辅助</span><button type="button" class="btn ghost small" onclick="getLocation(' + task.id + ')">获取定位</button>' +
+        '<div id="tf_loc" class="muted small" style="margin-top:6px">' + (currentLoc ? locText(currentLoc) : '未获取定位') + '</div></div>' +
+      '<div class="actions"><button class="btn" type="submit">' + (my && my.status === 'rejected' ? '重新提交' : '提交记录') + '</button>' +
+      '<a class="btn ghost" href="#" onclick="go(\'inspector\');return false">返回</a></div>' +
+      '<p class="hint" style="margin-top:12px">' + (draft ? '已恢复上次未提交的草稿；' : '') + '提交“发现异常”后，系统将自动生成一条待指派隐患，由巡检负责人跟进处置。</p></form>';
+  } else if (my) {
+    html += '<div class="card"><div class="section-title"><h3>我的提交记录</h3>' + badge(my.status === 'rejected' ? 'rejected' : my.status, my.status === 'rejected' ? '已退回' : TS[my.status]) + '</div>' +
+      '<div class="meta"><span>' + esc(my.created_at) + '</span><span>' + RS[my.result] + '</span>' +
+      (my.review_comment ? '<span>审核意见：' + esc(my.review_comment) + '</span>' : '') + '</div>' +
+      '<p>' + esc(my.description || '现场检查未发现异常。') + '</p>' +
+      (my.location_info ? '<p class="muted small">' + esc(my.location_info) + '</p>' : '') +
+      (my.photo ? '<img class="photo" src="' + my.photo + '" alt="现场照片">' : '') +
+      '<a class="btn ghost" style="margin-top:12px" href="#" onclick="go(\'inspector\');return false">返回任务列表</a></div>';
+  } else {
+    html += '<div class="card"><p class="muted">当前任务状态为「' + TS[task.status] + '」，暂不可提交。请等待巡检负责人处理。</p>' +
+      '<a class="btn ghost" href="#" onclick="go(\'inspector\');return false">返回任务列表</a></div>';
+  }
+  return html;
+}
+
+function compressPhoto(file) {
+  return new Promise(function (resolve) {
+    if (!file) { resolve(null); return; }
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = function () {
+      const max = 900;
+      let w = img.width, h = img.height;
+      if (w > max || h > max) { const s = max / Math.max(w, h); w = Math.round(w * s); h = Math.round(h * s); }
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL('image/jpeg', 0.7));
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); resolve(null); };
+    img.src = url;
+  });
+}
+function previewPhoto(input, targetId) {
+  const el = $(targetId);
+  if (!input.files || !input.files[0]) { el.innerHTML = ''; return; }
+  const reader = new FileReader();
+  reader.onload = function (e) { el.innerHTML = '<img class="photo" src="' + e.target.result + '" alt="预览">'; };
+  reader.readAsDataURL(input.files[0]);
+}
+async function submitTask(ev, taskId) {
+  ev.preventDefault();
+  if (submitting) { alert('正在提交，请稍候'); return false; }
+  const task = find(DB.tasks, taskId);
+  if (!task || (['pending','partial','need_supplement'].indexOf(task.status) < 0)) { alert('该任务当前不可提交'); return false; }
+  const existing = latestUserRecord(taskId, currentUser().id);
+  if (existing && (existing.status === 'submitted' || existing.status === 'approved')) { alert('你已提交过该任务，请等待审核'); return false; }
+  const result = document.querySelector('input[name=tf_result]:checked').value;
+  const description = $('tf_desc').value.trim();
+  const level = result === 'abnormal' ? $('tf_level').value : null;
+  if (result === 'abnormal' && !description) { alert('异常结果需填写问题描述'); return false; }
+  const file = $('tf_photo').files[0];
+  if (!file) { alert('请上传现场照片'); return false; }
+  submitting = true;
+  try {
+    const photo = await compressPhoto(file);
+    if (!photo) { alert('照片读取失败，请重新选择'); return false; }
+    const recordId = nid('record', DB.records);
+    DB.records.push({id:recordId, task_id:taskId, point_id:task.point_id, submitter_id:currentUser().id,
+      result:result, description:description, level:level, photo:photo, status:'submitted',
+      rule_result: matchRule(description),
+      location_info: currentLoc ? (locText(currentLoc) + ' · 坐标 ' + currentLoc.lat + ',' + currentLoc.lng) : null,
+      reviewer_id:null, review_comment:null, created_at:nowStr(), reviewed_at:null});
+    if (result === 'abnormal') {
+      const prev = DB.hazards.filter(function (h) { return h.point_id === task.point_id; });
+      const due = new Date(Date.now() + LEVEL_HOURS[level] * 3600 * 1000);
+      DB.hazards.push({id:nid('hazard', DB.hazards), record_id:recordId, point_id:task.point_id, description:description,
+        level:level, status:'pending_assign', assignee_id:null, assign_note:null,
+        due_at:fmtDate(due) + ' ' + pad(due.getHours()) + ':' + pad(due.getMinutes()),
+        feedback:null, feedback_photo:null, feedback_at:null, verify_result:null, close_result:null,
+        closed_at:null, created_at:nowStr(), transfers:[],
+        related_ids: prev.slice(-3).map(function (h) { return h.id; })});
+    }
+    notify(managersOfTeam(planOfTask(task).team_id), 'review', '记录待审核：' + pointName(task.point_id),
+      msgText('review', {user:userName(currentUser().id), point:pointName(task.point_id)}) ||
+      (userName(currentUser().id) + ' 已提交现场记录，请及时审核'), 'task', taskId);
+    clearDraft(taskId);
+    recalcTaskStatus(task);
+    const prog = taskProgress(task);
+    save();
+    const msg = result === 'abnormal'
+      ? '记录已提交，异常已生成隐患待负责人指派'
+      : (prog.total > 1 && task.status !== 'submitted'
+        ? '记录已提交，等待其他必报人员提交（' + prog.submitted + '/' + prog.total + '）'
+        : '记录已提交，等待巡检负责人审核');
+    alert(msg);
+    go('inspector');
+  } finally {
+    submitting = false;
+  }
+  return false;
+}
+
+/* ============ 独立隐患上报 ============ */
+function hazardReportView(u) {
+  const pts = DB.points.filter(function (p) { return p.active && p.team_id === u.team_id; });
+  return '<h1>独立隐患上报</h1>' +
+    '<form class="card" onsubmit="return submitIndependentHazard(event)">' +
+      '<label class="field"><span>隐患点位</span><select id="hzr_point">' +
+        pts.map(function (p) { return '<option value="' + p.id + '">' + esc(p.name) + '（' + esc(p.area) + '）</option>'; }).join('') +
+      '</select>' + hint('选择实际发现问题的点位；如无对应点位，请先在基础数据中维护。') + '</label>' +
+      '<label class="field"><span>问题描述</span><textarea id="hzr_desc" placeholder="例如：食堂后门未锁闭，人员可随意进入"></textarea>' +
+        hint('写清发现对象、具体现象和影响，便于负责人分级和指派。') + '</label>' +
+      '<label class="field"><span>建议等级</span><select id="hzr_level">' +
+        ['normal','major','urgent'].map(function (lv) { return '<option value="' + lv + '">' + LV[lv] + '</option>'; }).join('') +
+      '</select>' + hint('紧急：涉及即时人身安全；较重：影响通行或设施使用；一般：其他问题。') + '</label>' +
+      '<label class="field"><span>现场照片（必填）</span><input type="file" id="hzr_photo" accept="image/*" capture="environment" required onchange="previewPhoto(this,\'hzr_preview\')"></label>' +
+      '<div id="hzr_preview"></div>' +
+      '<div class="actions"><button class="btn" type="submit">提交上报</button>' +
+      '<a class="btn ghost" href="#" onclick="go(\'inspector\');return false">返回</a></div>' +
+      '<p class="hint" style="margin-top:12px">上报后直接形成待指派隐患，由巡检负责人指派处理人；与计划巡检记录分开统计。</p></form>';
+}
+async function submitIndependentHazard(ev) {
+  ev.preventDefault();
+  const u = currentUser();
+  const pointId = Number($('hzr_point').value);
+  const desc = $('hzr_desc').value.trim();
+  const level = $('hzr_level').value;
+  if (!pointId || !desc) { alert('请选择点位并填写问题描述'); return false; }
+  const file = $('hzr_photo').files[0];
+  if (!file) { alert('请上传现场照片'); return false; }
+  const photo = await compressPhoto(file);
+  if (!photo) { alert('照片读取失败，请重新选择'); return false; }
+  const prev = DB.hazards.filter(function (h) { return h.point_id === pointId; });
+  const due = new Date(Date.now() + LEVEL_HOURS[level] * 3600 * 1000);
+  const id = nid('hazard', DB.hazards);
+  DB.hazards.push({id:id, record_id:null, reporter_id:u.id, point_id:pointId, description:desc,
+    level:level, status:'pending_assign', assignee_id:null, assign_note:null,
+    due_at:fmtDate(due) + ' ' + pad(due.getHours()) + ':' + pad(due.getMinutes()),
+    feedback:null, feedback_photo:null, feedback_at:null, verify_result:null, close_result:null,
+    closed_at:null, created_at:nowStr(), transfers:[], report_photo:photo,
+    related_ids: prev.slice(-3).map(function (h) { return h.id; })});
+  notify(managersOfTeam(pointOf(pointId).team_id), 'hazard', '独立隐患上报：HZ' + String(id).padStart(4, '0'),
+    pointName(pointId) + '：' + desc, 'hazard', id);
+  save();
+  alert('隐患已上报，等待负责人指派');
+  go('inspector');
+  return false;
+}
+
+/* ============ 隐患 ============ */
+function hazardView(u, params) {
+  const h = find(DB.hazards, params.id);
+  if (!h) return '<div class="card"><p class="muted">隐患不存在。</p></div>';
+  const pt = pointOf(h.point_id);
+  const rec = find(DB.records, h.record_id);
+  const reporter = h.reporter_id ? userName(h.reporter_id) : (rec ? userName(rec.submitter_id) : '');
+  let html = '<h1>隐患处置</h1><div class="card"><div class="section-title"><h3>HZ' + String(h.id).padStart(4, '0') + ' · ' + esc(pt.name) + '</h3>' +
+    badge(h.status, HS[h.status]) + (isOverdue(h) ? ' ' + badge('urgent', '超时') : '') + '</div>' +
+    '<div class="meta"><span>等级：' + badge(h.level, LV[h.level]) + '</span><span>发现人：' + esc(reporter) + '</span>' +
+    '<span>发现时间：' + esc(h.created_at) + '</span><span>点位：' + pt.code + ' · ' + esc(pt.area) + '</span></div>' +
+    '<p>' + esc(h.description) + '</p>' +
+    (h.report_photo ? '<img class="photo" src="' + h.report_photo + '" alt="上报照片">' : '') +
+    (h.assignee_id ? '<p class="muted small">当前处理人：' + esc(userName(h.assignee_id)) + (h.assign_note ? ' · 要求：' + esc(h.assign_note) : '') + (h.due_at ? ' · 时限：' + esc(h.due_at) : '') + '</p>' : '') +
+    '</div>';
+
+  if (h.related_ids && h.related_ids.length) {
+    html += '<div class="card"><h3>同点位历史隐患</h3><p class="muted small">该点位此前已有 ' + h.related_ids.length + ' 条隐患，建议结合历史处置情况判断是否复发。</p><div class="meta">' +
+      h.related_ids.map(function (rid) {
+        return '<a href="#" onclick="go(\'hazard\',{id:' + rid + '});return false">HZ' + String(rid).padStart(4, '0') + '</a>';
+      }).join('　') + '</div></div>';
+  }
+  if (h.transfers && h.transfers.length) {
+    html += '<div class="card"><h3>转派记录</h3><div class="timeline">' + h.transfers.map(function (tr) {
+      return '<div class="item"><div><strong>' + esc(tr.time) + '</strong>：' + esc(userName(tr.from)) + ' → ' + esc(userName(tr.to)) + '</div>' +
+        '<div class="muted small">原因：' + esc(tr.reason || '—') + '</div></div>';
+    }).join('') + '</div></div>';
+  }
+  if (h.feedback) {
+    html += '<div class="card"><h3>处理反馈</h3><div class="meta"><span>' + esc(h.feedback_at) + '</span></div><p>' + esc(h.feedback) + '</p>' +
+      (h.feedback_photo ? '<img class="photo" src="' + h.feedback_photo + '" alt="反馈照片">' : '') +
+      (h.verify_result ? '<p class="hint" style="margin-top:12px">核实意见：' + esc(h.verify_result) + (h.close_result ? ' · ' + esc(h.close_result) : '') + '</p>' : '') + '</div>';
+  }
+
+  if ((u.role === 'admin' || u.role === 'manager') && h.status === 'pending_assign') {
+    const cands = DB.users.filter(function (x) { return x.team_id === pt.team_id && x.active && (x.role === 'inspector' || x.role === 'manager'); })
+      .map(function (x) { return {u:x, work:personWorkload(x.id), pass:personPassRate(x.id), order:x.role === 'inspector' ? 0 : 1}; })
+      .sort(function (a, b) { return a.order - b.order || a.work - b.work || (b.pass === null ? -1 : b.pass) - (a.pass === null ? -1 : a.pass) || a.u.id - b.u.id; });
+    html += '<div class="card"><h3>指派处理</h3>' +
+      '<p class="hint" style="margin-bottom:12px">推荐依据：在岗状态、当前待办量、历史审核情况；可人工调整。</p>' +
+      '<label class="field"><span>处理人</span><select id="hz_assignee">' +
+      cands.map(function (x) { return '<option value="' + x.u.id + '">' + esc(x.u.name) + '（' + RL[x.u.role] + ' · 待办' + x.work + ' · 通过率' + (x.pass === null ? '—' : x.pass + '%') + '）</option>'; }).join('') + '</select></label>' +
+      '<label class="field"><span>办理要求</span><textarea id="hz_note" placeholder="例如：清理通道堆物并拍照反馈"></textarea></label>' +
+      '<div class="actions"><button class="btn" onclick="assignHazard(' + h.id + ')">确认指派</button>' +
+      '<a class="btn ghost" href="#" onclick="go(\'manager\');return false">返回</a></div></div>';
+  } else if ((u.role === 'admin' || u.role === 'manager') && h.status === 'pending_verify') {
+    html += '<div class="card"><h3>核实整改结果</h3><label class="field"><span>核实意见</span><textarea id="hz_verify" placeholder="例如：现场已清理，通道恢复畅通"></textarea></label>' +
+      '<div class="actions"><button class="btn" onclick="verifyHazard(' + h.id + ',true)">核实通过并关闭</button>' +
+      '<button class="btn danger" onclick="verifyHazard(' + h.id + ',false)">退回继续整改</button></div></div>';
+  } else if ((u.role === 'admin' || u.role === 'manager') && h.status === 'processing') {
+    const cands = DB.users.filter(function (x) { return x.team_id === pt.team_id && x.active && x.id !== h.assignee_id && (x.role === 'inspector' || x.role === 'manager'); })
+      .sort(function (a, b) { const order = {inspector:0, manager:1}; return order[a.role] - order[b.role] || a.id - b.id; });
+    html += '<div class="card"><h3>转派处理</h3><label class="field"><span>接手人</span><select id="hz_transfer_to">' +
+      cands.map(function (x) { return '<option value="' + x.id + '">' + esc(x.name) + '（' + RL[x.role] + '）</option>'; }).join('') + '</select></label>' +
+      '<label class="field"><span>转派原因</span><textarea id="hz_transfer_reason" placeholder="例如：原处理人临时调岗，转交同队人员办理"></textarea></label>' +
+      '<div class="actions"><button class="btn" onclick="transferHazard(' + h.id + ')">确认转派</button>' +
+      '<a class="btn ghost" href="#" onclick="go(\'manager\');return false">返回</a></div></div>';
+  } else if (u.role === 'inspector' && h.status === 'processing' && h.assignee_id === u.id) {
+    html += '<form class="card" onsubmit="return feedbackHazard(event,' + h.id + ')"><h3>提交处理反馈</h3>' +
+      '<label class="field"><span>已采取措施</span><textarea id="hz_feedback" placeholder="例如：已清理堆物，通道恢复通行"></textarea></label>' +
+      '<label class="field"><span>处理照片</span><input type="file" id="hz_photo" accept="image/*" capture="environment" required onchange="previewPhoto(this,\'hz_preview\')"></label>' +
+      '<div id="hz_preview"></div><div class="actions"><button class="btn" type="submit">提交反馈</button>' +
+      '<a class="btn ghost" href="#" onclick="go(\'inspector\');return false">返回</a></div></form>';
+  } else {
+    let tip = HS[h.status];
+    if (h.status === 'processing') tip += '，等待处理人反馈';
+    else if (h.status === 'pending_assign') tip += '，等待负责人指派';
+    else if (h.status === 'pending_verify') tip += '，等待负责人核实';
+    else if (h.status === 'closed') tip += '（' + esc(h.closed_at) + '）';
+    html += '<div class="card"><p class="muted">当前状态：' + tip + '</p>' +
+      '<a class="btn ghost" href="#" onclick="go(\'' + (u.role === 'inspector' ? 'inspector' : 'manager') + '\');return false">返回</a></div>';
+  }
+  return html;
+}
+function assignHazard(id) {
+  const h = find(DB.hazards, id);
+  if (!h || h.status !== 'pending_assign') { alert('该隐患当前不可指派'); return; }
+  const assigneeId = Number($('hz_assignee').value);
+  if (!assigneeId) { alert('请选择处理人'); return; }
+  const due = new Date(Date.now() + LEVEL_HOURS[h.level] * 3600 * 1000);
+  h.status = 'processing';
+  h.assignee_id = assigneeId;
+  h.assign_note = $('hz_note').value.trim();
+  h.due_at = fmtDate(due) + ' ' + pad(due.getHours()) + ':' + pad(due.getMinutes());
+  notify([assigneeId], 'hazard', '隐患指派：HZ' + String(h.id).padStart(4, '0'),
+    msgText('hazard', {hazard:'HZ' + String(h.id).padStart(4, '0'), point:pointName(h.point_id), desc:h.description + '（时限 ' + h.due_at + '）'}) ||
+    (pointName(h.point_id) + '：' + h.description + '（时限 ' + h.due_at + '）'), 'hazard', h.id);
+  save(); go('manager');
+}
+async function feedbackHazard(ev, id) {
+  ev.preventDefault();
+  const h = find(DB.hazards, id);
+  if (!h || h.status !== 'processing' || h.assignee_id !== currentUser().id) { alert('当前不可提交处理反馈'); return false; }
+  const feedback = $('hz_feedback').value.trim();
+  const file = $('hz_photo').files[0];
+  if (!feedback || !file) { alert('请填写处理措施并上传现场照片'); return false; }
+  const photo = await compressPhoto(file);
+  if (!photo) { alert('照片读取失败，请重新选择'); return false; }
+  h.status = 'pending_verify';
+  h.feedback = feedback;
+  h.feedback_photo = photo;
+  h.feedback_at = nowStr();
+  notify(managersOfTeam(pointOf(h.point_id).team_id), 'hazard', '隐患待核实：HZ' + String(h.id).padStart(4, '0'),
+    pointName(h.point_id) + ' 已提交处理反馈，请核实', 'hazard', h.id);
+  save(); go('inspector');
+  return false;
+}
+function verifyHazard(id, close) {
+  const h = find(DB.hazards, id);
+  if (!h || h.status !== 'pending_verify') { alert('该隐患当前不可核实'); return; }
+  const verify = $('hz_verify').value.trim();
+  if (close) {
+    h.status = 'closed';
+    h.verify_result = verify;
+    h.close_result = '核实通过';
+    h.closed_at = nowStr();
+  } else {
+    h.status = 'processing';
+    h.verify_result = verify || '整改未通过，退回处理';
+  }
+  notify([h.assignee_id], 'hazard', close ? '隐患已关闭' : '隐患退回继续整改',
+    'HZ' + String(h.id).padStart(4, '0') + ' ' + pointName(h.point_id), 'hazard', h.id);
+  save(); go('manager');
+}
+function transferHazard(id) {
+  const h = find(DB.hazards, id);
+  if (!h || h.status !== 'processing') { alert('该隐患当前不可转派'); return; }
+  const to = Number($('hz_transfer_to').value);
+  const reason = $('hz_transfer_reason').value.trim();
+  if (!to || to === h.assignee_id) { alert('请选择新的接手人'); return; }
+  if (!reason) { alert('请填写转派原因'); return; }
+  if (!h.transfers) h.transfers = [];
+  h.transfers.push({from:h.assignee_id, to:to, reason:reason, time:nowStr()});
+  h.assignee_id = to;
+  notify([to], 'hazard', '隐患转派：HZ' + String(h.id).padStart(4, '0'),
+    msgText('hazard', {hazard:'HZ' + String(h.id).padStart(4, '0'), point:pointName(h.point_id), desc:reason || ''}) ||
+    (pointName(h.point_id) + '：' + (reason || '')), 'hazard', h.id);
+  save(); go('hazard', {id:id});
+}
+
+/* ============ 统计 ============ */
+function statsView(u) {
+  const t = today(), ws = addDays(-6);
+  const tm = metrics(t, t), wm = metrics(ws, t);
+  const q = qualityMetrics();
+  const points = DB.points.filter(function (p) { return u.role === 'admin' || p.team_id === u.team_id; }).map(function (p) {
+    return {p:p, c: DB.hazards.filter(function (h) { return h.point_id === p.id; }).length};
+  }).sort(function (a, b) { return b.c - a.c || a.p.code.localeCompare(b.p.code); });
+  const byTeam = DB.teams.map(function (tm2) {
+    return {name:tm2.name, c: DB.hazards.filter(function (h) { const p = pointOf(h.point_id); return p && p.team_id === tm2.id; }).length};
+  });
+  return '<h1>统计分析</h1><p class="muted small">' + ws + ' 至 ' + t + ' · 统计按本地完整数据计算</p>' +
+    '<div class="grid cols-2">' +
+      '<div class="card"><h3>本期（近 7 日）</h3><table>' +
+        row2('有效任务数', wm.total) + row2('已提交数', wm.submitted) + row2('审核通过数', wm.approved) +
+        row2('任务提交率', pct(wm.submit_rate)) + row2('审核通过完成率', pct(wm.pass_rate)) +
+        row2('新增隐患数', wm.new_hazards) + row2('关闭隐患数', wm.closed_hazards) +
+      '</table></div>' +
+      '<div class="card"><h3>今日</h3><table>' +
+        row2('有效任务数', tm.total) + row2('已提交数', tm.submitted) + row2('审核通过数', tm.approved) +
+        row2('待审核数', tm.pending_review) + row2('待办隐患数', tm.open_hazards) +
+      '</table></div>' +
+    '</div>' +
+    '<div class="card"><h3>审核质量</h3><table>' +
+      row2('一次审核通过率', q.first_pass_rate === null ? '无适用任务' : q.first_pass_rate + '%') +
+      row2('退回记录数', q.rejected) +
+      row2('发生重报的任务数', q.resubmit_tasks) +
+      row2('已审核任务样本', q.reviewed) +
+    '</table></div>' +
+    '<div class="card"><h3>点位异常分布</h3><table><tr><th>点位编码</th><th>点位名称</th><th>区域</th><th>隐患次数</th></tr>' +
+      points.map(function (x) { return '<tr><td>' + x.p.code + '</td><td>' + esc(x.p.name) + '</td><td>' + esc(x.p.area) + '</td><td>' + x.c + '</td></tr>'; }).join('') +
+    '</table></div>' +
+    '<div class="card"><h3>队伍隐患办理量</h3><table><tr><th>队伍</th><th>隐患数</th></tr>' +
+      byTeam.map(function (x) { return '<tr><td>' + esc(x.name) + '</td><td>' + x.c + '</td></tr>'; }).join('') +
+    '</table></div>' +
+    '<div class="card"><h3>指标口径</h3><table>' +
+      '<tr><th>指标</th><th>计算口径</th></tr>' +
+      '<tr><td>任务提交率</td><td>已提交有效任务数 ÷ 应执行有效任务数</td></tr>' +
+      '<tr><td>审核通过完成率</td><td>已通过有效任务数 ÷ 应执行有效任务数</td></tr>' +
+      '<tr><td>新增隐患数</td><td>首次受理时间在本期，按隐患编号去重</td></tr>' +
+      '<tr><td>关闭隐患数</td><td>本期首次核实关闭的隐患数</td></tr>' +
+      '<tr><td>期末待办隐患数</td><td>截止时点处于待指派、处理中、待核实的隐患数</td></tr>' +
+    '</table></div>';
+}
+
+/* ============ 通知与待办 ============ */
+function noticesView(u) {
+  const list = DB.notifications.filter(function (n) { return n.to_user === u.id; }).sort(function (a, b) { return b.id - a.id; });
+  const un = list.filter(function (n) { return !n.read; }).length;
+  return '<div class="section-title"><h1>通知与待办</h1>' +
+    (un ? '<button class="btn ghost small" onclick="markAllNotices()">全部标为已读</button>' : '') + '</div>' +
+    (list.length ? list.map(function (n) {
+      return '<div class="card" style="cursor:pointer" onclick="openNotice(' + n.id + ')">' +
+        '<div class="section-title"><h3>' + (!n.read ? '<span class="badge urgent">未读</span> ' : '') + esc(n.title) + '</h3>' +
+        '<span class="muted small">' + esc(n.created_at) + '</span></div>' +
+        '<p class="muted small">' + esc(n.body || '') + '</p></div>';
+    }).join('') : '<div class="card"><p class="muted">暂无通知。</p></div>');
+}
+function openNotice(id) {
+  const n = find(DB.notifications, id);
+  if (!n) return;
+  markNoticeRead(id);
+  noticeTarget(n);
+}
+function markAllNotices() {
+  const u = currentUser();
+  DB.notifications.forEach(function (n) { if (n.to_user === u.id) n.read = 1; });
+  save(); render();
+}
+
+/* ============ 任务下钻 ============ */
+function drillView(u, p) {
+  const date = p.date || today();
+  const group = p.group || 'all';
+  const label = {all:'全部有效任务', submitted:'已提交任务', approved:'审核通过任务', pending:'未完成任务'}[group] || '任务';
+  let tasks = DB.tasks.filter(function (t) {
+    const pl = planOfTask(t);
+    return pl && pl.status === 'published' && pl.plan_date === date && t.status !== 'cancelled' &&
+      (u.role === 'admin' || pl.team_id === u.team_id);
+  });
+  if (group === 'submitted') tasks = tasks.filter(function (t) { return ['submitted','need_supplement','approved'].indexOf(t.status) >= 0; });
+  if (group === 'approved') tasks = tasks.filter(function (t) { return t.status === 'approved'; });
+  if (group === 'pending') tasks = tasks.filter(function (t) { return ['pending','partial'].indexOf(t.status) >= 0; });
+  return '<div class="section-title"><h1>' + label + ' · ' + date + '</h1>' +
+    '<a class="btn ghost small" href="#" onclick="go(\'' + (u.role === 'admin' ? 'admin' : 'manager') + '\');return false">返回</a></div>' +
+    '<div class="card"><table><tr><th>点位</th><th>执行人</th><th>时间窗</th><th>状态</th><th></th></tr>' +
+    (tasks.length ? tasks.map(function (t) {
+      return '<tr><td>' + esc(pointName(t.point_id)) + '</td><td>' + esc(assigneeNames(t)) + '</td><td>' + esc(t.window) +
+        '</td><td>' + badge(t.status, TS[t.status]) + '</td><td class="right"><a href="#" onclick="go(\'review\',{id:' + t.id + '});return false">查看</a></td></tr>';
+    }).join('') : '<tr><td colspan="5" class="muted">该条件下没有任务</td></tr>') + '</table></div>';
+}
+
+/* ============ 周报 ============ */
+function reportsView(u, p) {
+  const list = DB.reports.slice().sort(function (a, b) { return b.id - a.id; });
+  let html = '<div class="section-title"><h1>周报</h1><span class="muted small">按统计范围生成快照，保留版本</span></div>' +
+    '<form class="card" onsubmit="return generateReport(event)"><h3>生成周报</h3>' +
+    '<div class="grid cols-3">' +
+      '<label class="field"><span>开始日期</span><input type="date" id="rp_start" value="' + addDays(-6) + '"></label>' +
+      '<label class="field"><span>结束日期</span><input type="date" id="rp_end" value="' + today() + '"></label>' +
+      '<div class="field"><span>&nbsp;</span><button class="btn" type="submit">生成快照</button></div>' +
+    '</div><p class="hint">生成后保存统计范围、指标与明细快照；补充说明不改变原始数据。</p></form>';
+
+  if (p.id) {
+    const r = find(DB.reports, p.id);
+    if (r) html += reportDetailHTML(r);
+  }
+
+  html += '<div class="card"><h3>历史周报</h3><table><tr><th>编号</th><th>统计范围</th><th>生成时间</th><th>生成人</th><th></th></tr>' +
+    (list.length ? list.map(function (r) {
+      return '<tr><td>#' + r.id + '</td><td>' + r.start + ' 至 ' + r.end + '</td><td>' + esc(r.generated_at) + '</td>' +
+        '<td>' + esc(userName(r.generated_by)) + '</td><td class="right"><a href="#" onclick="go(\'reports\',{id:' + r.id + '});return false">查看</a>　' +
+        '<a href="#" onclick="exportReport(' + r.id + ');return false">导出</a></td></tr>';
+    }).join('') : '<tr><td colspan="5" class="muted">暂无周报</td></tr>') + '</table></div>';
+  return html;
+}
+function reportDetailHTML(r) {
+  const d = r.data;
+  const m = d.metrics, q = d.quality;
+  return '<div class="card"><div class="section-title"><h3>周报 #' + r.id + '</h3><span class="badge approved">' + r.start + ' 至 ' + r.end + '</span></div>' +
+    '<p class="muted small">生成时间：' + esc(r.generated_at) + ' · 生成人：' + esc(userName(r.generated_by)) + '</p>' +
+    '<table>' + row2('有效任务数', m.total) + row2('已提交数', m.submitted) + row2('审核通过数', m.approved) +
+      row2('任务提交率', pct(m.submit_rate)) + row2('审核通过完成率', pct(m.pass_rate)) +
+      row2('新增隐患 / 关闭隐患', m.new_hazards + ' / ' + m.closed_hazards) +
+      row2('一次审核通过率', q.first_pass_rate === null ? '无适用任务' : q.first_pass_rate + '%') +
+      row2('退回记录 / 重报任务', q.rejected + ' / ' + q.resubmit_tasks) + '</table>' +
+    '<h3 style="margin-top:16px">队伍完成情况</h3><table><tr><th>队伍</th><th>任务数</th><th>已提交</th><th>已通过</th><th>隐患数</th></tr>' +
+      d.teams.map(function (t) { return '<tr><td>' + esc(t.name) + '</td><td>' + t.total + '</td><td>' + t.submitted + '</td><td>' + t.approved + '</td><td>' + t.hazards + '</td></tr>'; }).join('') +
+    '</table>' +
+    '<h3 style="margin-top:16px">点位异常分布</h3><table><tr><th>点位</th><th>区域</th><th>隐患次数</th></tr>' +
+      (d.points.length ? d.points.map(function (x) { return '<tr><td>' + esc(x.name) + '</td><td>' + esc(x.area) + '</td><td>' + x.hazards + '</td></tr>'; }).join('') : '<tr><td colspan="3" class="muted">本期无隐患</td></tr>') +
+    '</table>' +
+    '<label class="field" style="margin-top:16px"><span>补充说明</span><textarea id="rp_note">' + esc(r.note || '') + '</textarea></label>' +
+    '<div class="actions"><button class="btn" onclick="saveReportNote(' + r.id + ')">保存说明</button>' +
+    '<button class="btn ghost" onclick="exportReport(' + r.id + ')">导出 HTML</button></div></div>';
+}
+function generateReport(ev) {
+  ev.preventDefault();
+  const start = $('rp_start').value, end = $('rp_end').value;
+  if (!start || !end) { alert('请选择统计范围'); return false; }
+  if (start > end) { alert('开始日期不能晚于结束日期'); return false; }
+  const id = nid('report', DB.reports);
+  DB.reports.push({id:id, start:start, end:end, generated_at:nowStr(),
+    generated_by:currentUser().id, note:'', data:buildReport(start, end)});
+  save(); go('reports', {id:id});
+  return false;
+}
+function saveReportNote(id) {
+  const r = find(DB.reports, id);
+  if (!r) return;
+  r.note = $('rp_note').value.trim();
+  save(); render();
+}
+function reportDoc(r) {
+  const d = r.data, m = d.metrics, q = d.quality;
+  let rows = '';
+  rows += '<tr><td>有效任务数</td><td>' + m.total + '</td></tr><tr><td>已提交数</td><td>' + m.submitted + '</td></tr>' +
+    '<tr><td>审核通过数</td><td>' + m.approved + '</td></tr><tr><td>任务提交率</td><td>' + pct(m.submit_rate) + '</td></tr>' +
+    '<tr><td>审核通过完成率</td><td>' + pct(m.pass_rate) + '</td></tr>' +
+    '<tr><td>新增隐患 / 关闭隐患</td><td>' + m.new_hazards + ' / ' + m.closed_hazards + '</td></tr>';
+  let teamRows = d.teams.map(function (t) { return '<tr><td>' + esc(t.name) + '</td><td>' + t.total + '</td><td>' + t.submitted + '</td><td>' + t.approved + '</td><td>' + t.hazards + '</td></tr>'; }).join('');
+  return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>巡检周报 ' + r.start + ' 至 ' + r.end + '</title>' +
+    '<style>body{font-family:PingFang SC,Microsoft YaHei,sans-serif;padding:28px;color:#1f2a37}h1{font-size:22px}table{width:100%;border-collapse:collapse;margin:12px 0}th,td{border:1px solid #ddd;padding:7px;text-align:left;font-size:13px}th{background:#f4f6f9}</style></head><body>' +
+    '<h1>校园安全巡检周报</h1><p>统计范围：' + r.start + ' 至 ' + r.end + '　生成时间：' + esc(r.generated_at) + '</p>' +
+    '<h2>核心指标</h2><table>' + rows + '</table>' +
+    '<h2>队伍完成情况</h2><table><tr><th>队伍</th><th>任务数</th><th>已提交</th><th>已通过</th><th>隐患数</th></tr>' + teamRows + '</table>' +
+    '<h2>点位异常分布</h2><table><tr><th>点位</th><th>区域</th><th>隐患次数</th></tr>' +
+      d.points.map(function (x) { return '<tr><td>' + esc(x.name) + '</td><td>' + esc(x.area) + '</td><td>' + x.hazards + '</td></tr>'; }).join('') + '</table>' +
+    (r.note ? '<h2>补充说明</h2><p>' + esc(r.note) + '</p>' : '') +
+    '</body></html>';
+}
+function exportReport(id) {
+  const r = find(DB.reports, id);
+  if (!r) return;
+  try {
+    const blob = new Blob([reportDoc(r)], {type:'text/html;charset=utf-8'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '校园安全巡检周报_' + r.start + '_' + r.end + '.html';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(a.href);
+  } catch (e) {
+    alert('当前环境不支持直接下载，可改用浏览器打印保存。');
+  }
+}
+
+
+/* ============ 智能规则与对接 ============ */
+function rulesView(u, p) {
+  const editable = u.role === 'admin';
+  const editing = p.edit ? find(DB.rules, p.edit) : null;
+  let html = '<div class="section-title"><h1>智能规则</h1>' +
+    '<a class="btn ghost small" href="#" onclick="go(\'base\');return false">返回基础数据</a></div>' +
+    '<div class="card"><table><tr><th>类别</th><th>关键词</th><th>建议等级</th><th>处置提示</th><th>版本</th><th></th></tr>' +
+    (DB.rules.length ? DB.rules.map(function (r) {
+      return '<tr><td>' + esc(r.category) + '</td><td class="small">' + esc((r.keywords || []).join('、')) + '</td>' +
+        '<td>' + badge(r.level, LV[r.level]) + '</td><td class="small">' + esc(r.tip) + '</td><td>' + esc(r.version) + '</td>' +
+        '<td class="right">' + (editable ? '<a href="#" onclick="go(\'rules\',{edit:' + r.id + '});return false">编辑</a>' : '—') + '</td></tr>';
+    }).join('') : '<tr><td colspan="6" class="muted">暂无规则</td></tr>') + '</table></div>' +
+    '<div class="card"><h3>规则试算</h3>' +
+      '<label class="field"><span>输入一段现场描述</span><textarea id="rule_test" placeholder="例如：教学楼消防通道堆放纸箱，通行宽度不足"></textarea></label>' +
+      '<div class="actions"><button class="btn" onclick="testRule()">试算</button></div>' +
+      '<div id="rule_test_out" class="hint" style="margin-top:12px">输入描述后点击试算，查看命中的规则、建议等级与命中词。</div></div>' +
+    '<div class="card"><h3>规则回放评估</h3>' +
+      '<label class="field"><span>样本（每行：描述|期望类别|期望等级）</span>' +
+        '<textarea id="replay_samples" placeholder="消防通道堆放纸箱|消防通道|较重&#10;通道畅通，无堆物|消防通道|一般"></textarea>' +
+        hint('用竖线分隔三段；期望等级填 一般/较重/紧急。用于检查命中、漏报、误报和等级偏差。') + '</label>' +
+      '<div class="actions"><button class="btn" onclick="runReplay()">开始回放</button>' +
+      '<button class="btn ghost" type="button" onclick="fillReplaySamples()">填入示例样本</button></div>' +
+      '<div id="replay_out" style="margin-top:12px"></div></div>';
+  if (editable) {
+    html += '<form class="card" onsubmit="return saveRule(event,' + (editing ? editing.id : 0) + ')">' +
+      '<h3>' + (editing ? '编辑规则' : '新增规则') + '</h3>' +
+      '<div class="grid cols-2">' +
+        '<label class="field"><span>类别</span><input type="text" id="rule_category" value="' + esc(editing ? editing.category : '') + '" placeholder="如 消防通道">' +
+          hint('填写问题类别名称，如：消防通道、设施破损。') + '</label>' +
+        '<label class="field"><span>建议等级</span><select id="rule_level">' +
+          ['normal','major','urgent'].map(function (lv) { return '<option value="' + lv + '"' + (editing && editing.level === lv ? ' selected' : '') + '>' + LV[lv] + '</option>'; }).join('') +
+        '</select></label>' +
+        '<label class="field"><span>关键词</span><input type="text" id="rule_keywords" value="' + esc(editing ? (editing.keywords || []).join('、') : '') + '" placeholder="如 消防通道、堆物、堵塞">' +
+          hint('用顿号或逗号分隔，如：消防通道、堆物、堵塞。命中任一关键词即触发规则。') + '</label>' +
+        '<label class="field"><span>处置提示</span><input type="text" id="rule_tip" value="' + esc(editing ? editing.tip : '') + '" placeholder="如 立即清理并拍照反馈">' +
+          hint('现场人员看到的处置建议，写清动作和反馈要求。') + '</label>' +
+      '</div>' +
+      '<div class="actions"><button class="btn" type="submit">保存</button>' +
+      (editing ? '<a class="btn ghost" href="#" onclick="go(\'rules\');return false">取消</a>' : '') + '</div></form>';
+  }
+  return html;
+}
+function saveRule(ev, id) {
+  ev.preventDefault();
+  const category = $('rule_category').value.trim();
+  const level = $('rule_level').value;
+  const raw = $('rule_keywords').value.trim();
+  const tip = $('rule_tip').value.trim();
+  const keywords = raw.split(/[、,，]/).map(function (x) { return x.trim(); }).filter(Boolean);
+  if (!category || !keywords.length) { alert('请填写类别和至少一个关键词'); return false; }
+  if (id) {
+    const r = find(DB.rules, id);
+    r.category = category; r.level = level; r.keywords = keywords; r.tip = tip;
+    const n = parseInt(String(r.version || 'v1').replace(/[^0-9]/g, ''), 10) || 1;
+    r.version = 'v' + (n + 1);
+  } else {
+    DB.rules.push({id:nid('rule', DB.rules), category:category, level:level, keywords:keywords, tip:tip, version:'v1'});
+  }
+  save(); go('rules'); return false;
+}
+function fillReplaySamples() {
+  const samples = [
+    '消防通道堆放纸箱，通行受阻|消防通道|较重',
+    '食堂后门未锁闭，人员可随意进入|门禁安全|较重',
+    '图书馆灭火器缺失|设施破损|一般',
+    '校门口车辆违停造成拥堵|道路秩序|一般',
+    '垃圾堆积且有异味|环境卫生|一般',
+    '通道畅通，无堆物|消防通道|一般'
+  ];
+  $('replay_samples').value = samples.join('\n');
+}
+function runReplay() {
+  const raw = $('replay_samples').value.trim();
+  const out = $('replay_out');
+  if (!raw) { out.innerHTML = '<div class="hint">请先输入回放样本。</div>'; return; }
+  const levelMap = {'一般':'normal','较重':'major','紧急':'urgent','normal':'normal','major':'major','urgent':'urgent'};
+  const lines = raw.split(/\r?\n/).filter(function (l) { return l.trim(); });
+  const stats = {total:0, hit:0, miss:0, falsepos:0, leveldiff:0};
+  const rows = [];
+  lines.forEach(function (line) {
+    const c = line.split('|').map(function (x) { return x.trim(); });
+    if (!c[0]) return;
+    const text = c[0], expCat = c[1] || '', expLevel = levelMap[c[2] || ''] || '';
+    const m = matchRule(text);
+    const actualCat = m ? m.category : '未命中';
+    const actualLevel = m ? m.level : '—';
+    let status;
+    if (!m) { status = '漏报'; stats.miss++; }
+    else if (expCat && m.category !== expCat) { status = '误报'; stats.falsepos++; }
+    else if (expLevel && m.level !== expLevel) { status = '等级偏差'; stats.leveldiff++; }
+    else { status = '命中'; stats.hit++; }
+    stats.total++;
+    rows.push({text:text, expCat:expCat, expLevel:expLevel ? LV[expLevel] : '', actualCat:actualCat,
+      actualLevel:actualLevel !== '—' ? LV[actualLevel] : '—', status:status});
+  });
+  const rate = stats.total ? Math.round(stats.hit / stats.total * 100) : null;
+  out.innerHTML = '<div class="hint">样本 ' + stats.total + ' 条：命中 ' + stats.hit + '，漏报 ' + stats.miss +
+    '，误报 ' + stats.falsepos + '，等级偏差 ' + stats.leveldiff + '，命中率 ' + (rate === null ? '无' : rate + '%') + '</div>' +
+    '<table style="margin-top:10px"><tr><th>描述</th><th>期望</th><th>实际</th><th>结论</th></tr>' +
+    rows.map(function (r) {
+      const cls = r.status === '命中' ? 'approved' : (r.status === '漏报' ? 'urgent' : (r.status === '误报' ? 'major' : 'submitted'));
+      return '<tr><td class="small">' + esc(r.text) + '</td><td class="small">' + esc(r.expCat + (r.expLevel ? ' / ' + r.expLevel : '')) +
+        '</td><td class="small">' + esc(r.actualCat + (r.actualLevel !== '—' ? ' / ' + r.actualLevel : '')) +
+        '</td><td>' + badge(cls, r.status) + '</td></tr>';
+    }).join('') + '</table>';
+  DB.ruleReplays.push({id:nid('ruleReplay', DB.ruleReplays), time:nowStr(), total:stats.total,
+    hit:stats.hit, miss:stats.miss, falsepos:stats.falsepos, leveldiff:stats.leveldiff});
+  save();
+}
+function testRule() {
+  const text = $('rule_test').value;
+  const m = matchRule(text);
+  const box = $('rule_test_out');
+  if (!m) { box.innerHTML = '未命中任何规则。'; return; }
+  box.innerHTML = '<strong>命中规则：</strong>' + esc(m.category) + ' · 建议等级 ' + badge(m.level, LV[m.level]) +
+    ' · 规则版本 ' + esc(m.version) + '<br>命中词：' + esc(m.words.join('、')) + '<br>处置提示：' + esc(m.tip);
+}
+
+function integrationView(u) {
+  if (u.role !== 'admin') return '<div class="card"><p class="muted">仅管理员可配置对接。</p></div>';
+  const cfg = DB.integration || {platform:'站内待办', webhook:'', enabled:1};
+  return '<div class="section-title"><h1>对接配置</h1><a class="btn ghost small" href="#" onclick="go(\'base\');return false">返回基础数据</a></div>' +
+    '<form class="card" onsubmit="return saveIntegration(event)"><h3>身份与消息通道</h3>' +
+      '<div class="grid cols-2">' +
+        '<label class="field"><span>消息平台</span><select id="it_platform">' +
+          ['站内待办','企业微信','校园平台'].map(function (p) { return '<option value="' + p + '"' + (cfg.platform === p ? ' selected' : '') + '>' + p + '</option>'; }).join('') +
+        '</select></label>' +
+        '<label class="field"><span>回调/Webhook（模拟）</span><input type="text" id="it_webhook" value="' + esc(cfg.webhook || '') + '" placeholder="https://...">' +
+          hint('格式 https://...，启用外部通知时填写平台提供的地址。') + '</label>' +
+      '</div>' +
+      '<label class="field"><span><input type="checkbox" id="it_enabled" ' + (cfg.enabled ? 'checked' : '') + '> 启用外部通知</span></label>' +
+      '<div class="actions"><button class="btn" type="submit">保存配置</button>' +
+      '<button class="btn ghost" type="button" onclick="testIntegration()">测试连接</button></div>' +
+      '<p class="hint" style="margin-top:12px">原型阶段只做配置与模拟测试；正式版按选定平台接真实接口。</p></form>' +
+    '<div class="card"><h3>消息模板</h3>' +
+      '<p class="hint" style="margin-bottom:12px">可用占位符：{plan} 计划名称、{point} 点位、{window} 时间窗、{user} 提交人、{result} 审核结果、{hazard} 隐患编号、{desc} 描述。</p>' +
+      '<table><tr><th>事件</th><th>模板内容</th></tr>' +
+      DB.msgTemplates.map(function (t) {
+        return '<tr><td>' + esc(t.label) + '</td><td><input type="text" id="tpl_' + t.type + '" value="' + esc(t.text) + '"></td></tr>';
+      }).join('') +
+      '</table><div class="actions"><button class="btn" onclick="saveMessageTemplates()">保存模板</button></div></div>';
+}
+function saveMessageTemplates() {
+  DB.msgTemplates.forEach(function (t) {
+    const el = $('tpl_' + t.type);
+    if (el) t.text = el.value.trim();
+  });
+  save(); alert('消息模板已保存'); go('integration');
+}
+function saveIntegration(ev) {
+  ev.preventDefault();
+  DB.integration = {platform:$('it_platform').value, webhook:$('it_webhook').value.trim(), enabled:$('it_enabled').checked ? 1 : 0};
+  save(); alert('对接配置已保存'); go('base');
+  return false;
+}
+function testIntegration() {
+  const platform = $('it_platform').value;
+  if (platform === '站内待办') { alert('当前为站内待办模式，无需外部连接。'); return; }
+  alert('已模拟连接 ' + platform + '：配置有效（原型不发起真实请求）。');
+}
+
+/* ============ 数据管理 ============ */
+function csvCell(v) {
+  const s = (v === null || v === undefined) ? '' : String(v);
+  return '"' + s.replace(/"/g, '""') + '"';
+}
+function downloadCSV(filename, rows) {
+  try {
+    const text = '\ufeff' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n');
+    const blob = new Blob([text], {type:'text/csv;charset=utf-8'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(a.href);
+  } catch (e) {
+    alert('当前环境不支持直接下载，可复制表格内容另存。');
+  }
+}
+function exportData(kind) {
+  if (kind === 'records') {
+    const rows = [['记录编号','任务编号','点位编码','点位名称','提交人','结果','人工等级','审核状态','提交时间','审核意见']];
+    DB.records.forEach(function (r) {
+      const t = find(DB.tasks, r.task_id);
+      const pt = pointOf(r.point_id);
+      rows.push([r.id, r.task_id, pt ? pt.code : '', pt ? pt.name : '', userName(r.submitter_id),
+        RS[r.result] || r.result, LV[r.level] || '', r.status, r.created_at, r.review_comment || '']);
+    });
+    downloadCSV('巡检记录_' + today() + '.csv', rows);
+  } else if (kind === 'hazards') {
+    const rows = [['隐患编号','点位编码','点位名称','等级','状态','处理人','发现时间','时限','关闭时间','问题描述']];
+    DB.hazards.forEach(function (h) {
+      const pt = pointOf(h.point_id);
+      rows.push([h.id, pt ? pt.code : '', pt ? pt.name : '', LV[h.level], HS[h.status],
+        h.assignee_id ? userName(h.assignee_id) : '', h.created_at, h.due_at || '', h.closed_at || '', h.description]);
+    });
+    downloadCSV('隐患台账_' + today() + '.csv', rows);
+  } else if (kind === 'points') {
+    const rows = [['点位编码','点位名称','区域','场所类型','责任队伍编码','责任队伍','位置说明','状态']];
+    DB.points.forEach(function (p) {
+      const tm = find(DB.teams, p.team_id);
+      rows.push([p.code, p.name, p.area, p.ptype, tm ? tm.code : '', tm ? tm.name : '', p.location || '', p.active ? '启用' : '停用']);
+    });
+    downloadCSV('巡检点位_' + today() + '.csv', rows);
+  } else if (kind === 'users') {
+    const rows = [['姓名','角色','队伍编码','队伍','岗位','状态']];
+    DB.users.forEach(function (u) {
+      const tm = u.team_id ? find(DB.teams, u.team_id) : null;
+      rows.push([u.name, RL[u.role], tm ? tm.code : '', tm ? tm.name : '', u.post || '', u.active ? '启用' : '停用']);
+    });
+    downloadCSV('人员台账_' + today() + '.csv', rows);
+  }
+}
+function splitCSV(line) { return line.split(/[,，]/).map(function (x) { return x.trim(); }); }
+function importResultHTML(submitted, success, errors) {
+  return '<div class="hint"><strong>导入完成：</strong>提交 ' + submitted + ' 条，成功 ' + success + ' 条，失败 ' + errors.length + ' 条。' +
+    (errors.length ? '<div class="muted small" style="margin-top:6px">' + errors.map(function (e) { return esc(e); }).join('<br>') + '</div>' : '') + '</div>';
+}
+function importPoints() {
+  const raw = $('imp_points').value.trim();
+  const out = $('imp_points_out');
+  if (!raw) { out.innerHTML = '<div class="hint">请先粘贴点位数据。</div>'; return; }
+  const lines = raw.split(/\r?\n/).filter(function (l) { return l.trim(); });
+  const existing = {};
+  DB.points.forEach(function (p) { existing[p.code] = true; });
+  let success = 0; const errors = [];
+  lines.forEach(function (line, idx) {
+    const n = idx + 1;
+    const c = splitCSV(line);
+    if (idx === 0 && /^code$/i.test(c[0])) return;
+    if (c.length < 5) { errors.push('第' + n + '行：字段不足，需 6 列（编码,名称,区域,类型,队伍编码,位置）'); return; }
+    const code = c[0], name = c[1], area = c[2], ptype = c[3], teamCode = c[4], location = c[5] || '';
+    if (!code || !name || !area || !ptype || !teamCode) { errors.push('第' + n + '行：编码/名称/区域/类型/队伍编码不能为空'); return; }
+    if (existing[code]) { errors.push('第' + n + '行：点位编码 ' + code + ' 已存在'); return; }
+    const team = DB.teams.filter(function (t) { return t.code === teamCode; })[0];
+    if (!team) { errors.push('第' + n + '行：队伍编码 ' + teamCode + ' 不存在'); return; }
+    DB.points.push({id:nid('point', DB.points), code:code, name:name, area:area, ptype:ptype,
+      team_id:team.id, location:location, active:1, keywords:[]});
+    existing[code] = true; success++;
+  });
+  save();
+  out.innerHTML = importResultHTML(lines.length, success, errors);
+}
+function importUsers() {
+  const raw = $('imp_users').value.trim();
+  const out = $('imp_users_out');
+  if (!raw) { out.innerHTML = '<div class="hint">请先粘贴人员数据。</div>'; return; }
+  const lines = raw.split(/\r?\n/).filter(function (l) { return l.trim(); });
+  const roleMap = {'管理员':'admin','巡检负责人':'manager','巡检员':'inspector','admin':'admin','manager':'manager','inspector':'inspector'};
+  let success = 0; const errors = [];
+  lines.forEach(function (line, idx) {
+    const n = idx + 1;
+    const c = splitCSV(line);
+    if (idx === 0 && /^name$/i.test(c[0])) return;
+    if (c.length < 3) { errors.push('第' + n + '行：字段不足，需 4 列（姓名,角色,队伍编码,岗位）'); return; }
+    const name = c[0], role = roleMap[c[1]], teamCode = c[2], post = c[3] || '';
+    if (!name || !role) { errors.push('第' + n + '行：姓名不能为空，角色需为 管理员/巡检负责人/巡检员'); return; }
+    if (DB.users.some(function (u) { return u.name === name; })) { errors.push('第' + n + '行：姓名 ' + name + ' 已存在'); return; }
+    let teamId = null;
+    if (role !== 'admin') {
+      const team = DB.teams.filter(function (t) { return t.code === teamCode; })[0];
+      if (!team) { errors.push('第' + n + '行：队伍编码 ' + teamCode + ' 不存在'); return; }
+      teamId = team.id;
+    }
+    DB.users.push({id:nid('user', DB.users), name:name, role:role, team_id:teamId, post:post, active:1});
+    success++;
+  });
+  save();
+  out.innerHTML = importResultHTML(lines.length, success, errors);
+}
+function dataView(u) {
+  if (u.role !== 'admin') return '<div class="card"><p class="muted">仅管理员可进行数据导入导出。</p></div>';
+  return '<div class="section-title"><h1>数据管理</h1><a class="btn ghost small" href="#" onclick="go(\'base\');return false">返回基础数据</a></div>' +
+    '<div class="card"><h3>导出</h3><p class="muted small">导出当前系统中的业务数据，文件带 UTF-8 BOM，可直接用 Excel 打开。</p>' +
+      '<div class="actions"><button class="btn small" onclick="exportData(\'records\')">导出巡检记录</button>' +
+      '<button class="btn small" onclick="exportData(\'hazards\')">导出隐患台账</button>' +
+      '<button class="btn small ghost" onclick="exportData(\'points\')">导出点位</button>' +
+      '<button class="btn small ghost" onclick="exportData(\'users\')">导出人员</button></div></div>' +
+    '<div class="grid cols-2">' +
+      '<div class="card"><h3>导入点位</h3>' +
+        '<label class="field"><span>每行一条，逗号分隔</span>' +
+          '<textarea id="imp_points" placeholder="P005,宿舍楼1号楼通道,生活区,宿舍楼,T01,1号楼一层&#10;P006,体育馆东门,运动区,体育设施,T01,体育馆东侧"></textarea>' +
+          hint('列顺序：点位编码,点位名称,区域,场所类型,队伍编码,位置说明。编码不可重复，队伍编码需已存在。') + '</label>' +
+        '<div class="actions"><button class="btn" onclick="importPoints()">开始导入</button></div>' +
+        '<div id="imp_points_out" style="margin-top:12px"></div></div>' +
+      '<div class="card"><h3>导入人员</h3>' +
+        '<label class="field"><span>每行一条，逗号分隔</span>' +
+          '<textarea id="imp_users" placeholder="孙巡检,巡检员,T01,巡查队员&#10;周负责,巡检负责人,T01,巡查一队负责人"></textarea>' +
+          hint('列顺序：姓名,角色,队伍编码,岗位。角色填 管理员/巡检负责人/巡检员；管理员可不填队伍。') + '</label>' +
+        '<div class="actions"><button class="btn" onclick="importUsers()">开始导入</button></div>' +
+        '<div id="imp_users_out" style="margin-top:12px"></div></div>' +
+    '</div>';
+}
+
+
+/* ============ 基础数据 ============ */
+function baseView(u) {
+  const teamId = u.role === 'admin' ? null : u.team_id;
+  const teams = DB.teams.filter(function (t) { return !teamId || t.id === teamId; });
+  const users = DB.users.filter(function (x) { return !teamId || x.team_id === teamId; });
+  const points = DB.points.filter(function (p) { return !teamId || p.team_id === teamId; });
+  return '<h1>基础数据</h1>' +
+    '<div class="grid cols-2">' +
+      baseCard('队伍', teams.length, '队伍编码、责任范围与启停', 'teams', u.role === 'admin') +
+      baseCard('人员', users.length, '人员档案、岗位角色与在岗信息', 'users', true) +
+      baseCard('巡检点位', points.length, '点位编码、区域、责任队伍与坐标', 'points', true) +
+      baseCard('检查事项', DB.checkItems.length, '按场所类型维护检查内容与判定标准', 'items', u.role === 'admin') +
+      baseCard('智能规则', DB.rules.length, '文字规则研判、地点提示与版本管理', 'rules', u.role === 'admin') +
+      (u.role === 'admin' ? baseCard('对接配置', DB.integration ? 1 : 0, '通知通道、消息模板与联调测试', 'integration', true) : '') +
+      (u.role === 'admin' ? '<div class="card"><div class="section-title"><h3>数据管理</h3><span class="badge pending">导入/导出</span></div>' +
+        '<p class="muted small">表格导入点位和人员，校验重复与关联；导出记录、隐患、点位和人员台账。</p>' +
+        '<a class="btn small" href="#" onclick="go(\'data\');return false">进入</a></div>' : '') +
+    '</div>' +
+    '<p class="hint">基础数据直接影响计划编排和任务下发：停用的队伍、人员、点位不会出现在新建计划的可选项中，历史记录继续保留。</p>';
+}
+function baseCard(title, count, desc, view, editable) {
+  return '<div class="card"><div class="section-title"><h3>' + title + '</h3><span class="badge pending">' + count + ' 项</span></div>' +
+    '<p class="muted small">' + desc + '</p>' +
+    '<a class="btn small" href="#" onclick="go(\'' + view + '\');return false">' + (editable ? '管理' : '查看') + '</a></div>';
+}
+
+function teamsView(u, p) {
+  const editable = u.role === 'admin';
+  const rows = DB.teams.filter(function (t) { return editable || t.id === u.team_id; });
+  const editing = p.edit ? find(DB.teams, p.edit) : null;
+  let html = '<div class="section-title"><h1>队伍管理</h1>' +
+    '<a class="btn ghost small" href="#" onclick="go(\'base\');return false">返回基础数据</a></div>' +
+    '<div class="card"><table><tr><th>编码</th><th>名称</th><th>责任范围</th><th>状态</th><th></th></tr>' +
+    (rows.length ? rows.map(function (t) {
+      return '<tr><td>' + esc(t.code) + '</td><td>' + esc(t.name) + '</td><td>' + esc(t.duty || '') + '</td>' +
+        '<td>' + (t.active ? badge('approved', '启用') : badge('pending', '停用')) + '</td>' +
+        '<td class="right">' + (editable ? '<a href="#" onclick="go(\'teams\',{edit:' + t.id + '});return false">编辑</a>　' +
+          '<a href="#" onclick="toggleTeam(' + t.id + ');return false">' + (t.active ? '停用' : '启用') + '</a>' : '—') + '</td></tr>';
+    }).join('') : '<tr><td colspan="5" class="muted">暂无队伍</td></tr>') + '</table></div>';
+  if (editable) {
+    html += '<form class="card" onsubmit="return saveTeam(event,' + (editing ? editing.id : 0) + ')">' +
+      '<h3>' + (editing ? '编辑队伍' : '新增队伍') + '</h3>' +
+      '<div class="grid cols-2">' +
+        '<label class="field"><span>队伍编码</span><input type="text" id="team_code" value="' + esc(editing ? editing.code : '') + '" placeholder="如 T03">' +
+          hint('建议字母+数字，如 T03，保存后不建议修改。') + '</label>' +
+        '<label class="field"><span>队伍名称</span><input type="text" id="team_name" value="' + esc(editing ? editing.name : '') + '" placeholder="如 校园安全巡查三队"></label>' +
+      '</div>' +
+      '<label class="field"><span>责任范围</span><input type="text" id="team_duty" value="' + esc(editing ? (editing.duty || '') : '') + '" placeholder="如 宿舍区日常巡检"></label>' +
+      '<label class="field"><span><input type="checkbox" id="team_active" ' + (!editing || editing.active ? 'checked' : '') + '> 启用</span></label>' +
+      '<div class="actions"><button class="btn" type="submit">保存</button>' +
+      (editing ? '<a class="btn ghost" href="#" onclick="go(\'teams\');return false">取消</a>' : '') + '</div></form>';
+  }
+  return html;
+}
+function saveTeam(ev, id) {
+  ev.preventDefault();
+  const code = $('team_code').value.trim();
+  const name = $('team_name').value.trim();
+  const duty = $('team_duty').value.trim();
+  const active = $('team_active').checked ? 1 : 0;
+  if (!code || !name) { alert('请填写队伍编码和名称'); return false; }
+  if (DB.teams.some(function (t) { return t.code === code && t.id !== id; })) { alert('队伍编码已存在'); return false; }
+  if (id) {
+    const t = find(DB.teams, id);
+    t.code = code; t.name = name; t.duty = duty; t.active = active;
+  } else {
+    DB.teams.push({id:nid('team', DB.teams), code:code, name:name, duty:duty, active:active});
+  }
+  save(); go('teams'); return false;
+}
+function toggleTeam(id) {
+  const t = find(DB.teams, id);
+  if (!t) return;
+  t.active = t.active ? 0 : 1;
+  save(); go('teams');
+}
+
+function usersView(u, p) {
+  const teamScope = u.role === 'admin' ? null : u.team_id;
+  const editable = true;
+  const rows = DB.users.filter(function (x) { return !teamScope || x.team_id === teamScope; })
+    .sort(function (a, b) { const order = {admin:0, manager:1, inspector:2}; return (order[a.role] - order[b.role]) || a.id - b.id; });
+  const editing = p.edit ? find(DB.users, p.edit) : null;
+  const teamOptions = DB.teams.filter(function (t) { return !teamScope || t.id === teamScope; }).map(function (t) {
+    return '<option value="' + t.id + '"' + (editing && editing.team_id === t.id ? ' selected' : '') + '>' + esc(t.name) + '</option>';
+  }).join('') + '<option value="0"' + (editing && !editing.team_id ? ' selected' : '') + '>无（仅管理员）</option>';
+  const roleOptions = ['inspector','manager','admin'].map(function (r) {
+    if (teamScope && r === 'admin') return '';
+    return '<option value="' + r + '"' + (editing && editing.role === r ? ' selected' : '') + '>' + RL[r] + '</option>';
+  }).join('');
+  let html = '<div class="section-title"><h1>人员管理</h1>' +
+    '<a class="btn ghost small" href="#" onclick="go(\'base\');return false">返回基础数据</a></div>' +
+    '<div class="card"><table><tr><th>姓名</th><th>角色</th><th>队伍</th><th>岗位</th><th>状态</th><th></th></tr>' +
+    (rows.length ? rows.map(function (x) {
+      return '<tr><td>' + esc(x.name) + '</td><td>' + RL[x.role] + '</td><td>' + (x.team_id ? esc(teamName(x.team_id)) : '—') + '</td>' +
+        '<td>' + esc(x.post || '') + '</td><td>' + (x.active ? badge('approved', '启用') : badge('pending', '停用')) + '</td>' +
+        '<td class="right"><a href="#" onclick="go(\'users\',{edit:' + x.id + '});return false">编辑</a>　' +
+        '<a href="#" onclick="toggleUser(' + x.id + ');return false">' + (x.active ? '停用' : '启用') + '</a></td></tr>';
+    }).join('') : '<tr><td colspan="6" class="muted">暂无人员</td></tr>') + '</table></div>';
+  html += '<form class="card" onsubmit="return saveUser(event,' + (editing ? editing.id : 0) + ')">' +
+    '<h3>' + (editing ? '编辑人员' : '新增人员') + '</h3>' +
+    '<div class="grid cols-2">' +
+      '<label class="field"><span>姓名</span><input type="text" id="user_name" value="' + esc(editing ? editing.name : '') + '"></label>' +
+      '<label class="field"><span>角色</span><select id="user_role">' + roleOptions + '</select></label>' +
+      '<label class="field"><span>所属队伍</span><select id="user_team">' + teamOptions + '</select></label>' +
+      '<label class="field"><span>岗位</span><input type="text" id="user_post" value="' + esc(editing ? (editing.post || '') : '') + '" placeholder="如 巡查队员"></label>' +
+    '</div>' +
+    '<label class="field"><span><input type="checkbox" id="user_active" ' + (!editing || editing.active ? 'checked' : '') + '> 启用</span></label>' +
+    '<div class="actions"><button class="btn" type="submit">保存</button>' +
+    (editing ? '<a class="btn ghost" href="#" onclick="go(\'users\');return false">取消</a>' : '') + '</div></form>';
+  return html;
+}
+function saveUser(ev, id) {
+  ev.preventDefault();
+  const name = $('user_name').value.trim();
+  const role = $('user_role').value;
+  const teamId = Number($('user_team').value) || null;
+  const post = $('user_post').value.trim();
+  const active = $('user_active').checked ? 1 : 0;
+  if (!name) { alert('请填写姓名'); return false; }
+  if (role !== 'admin' && !teamId) { alert('非管理员必须选择所属队伍'); return false; }
+  if (id && id === currentUser().id && !active) { alert('不能停用当前登录账号'); return false; }
+  if (id) {
+    const x = find(DB.users, id);
+    x.name = name; x.role = role; x.team_id = role === 'admin' ? null : teamId; x.post = post; x.active = active;
+  } else {
+    DB.users.push({id:nid('user', DB.users), name:name, role:role, team_id: role === 'admin' ? null : teamId, post:post, active:active});
+  }
+  save(); go('users'); return false;
+}
+function toggleUser(id) {
+  const x = find(DB.users, id);
+  if (!x) return;
+  if (id === currentUser().id && x.active) { alert('不能停用当前登录账号'); return; }
+  x.active = x.active ? 0 : 1;
+  save(); go('users');
+}
+
+function pointsView(u, p) {
+  const teamScope = u.role === 'admin' ? null : u.team_id;
+  const rows = DB.points.filter(function (x) { return !teamScope || x.team_id === teamScope; })
+    .sort(function (a, b) { return a.code.localeCompare(b.code); });
+  const editing = p.edit ? find(DB.points, p.edit) : null;
+  const teamOptions = DB.teams.filter(function (t) { return !teamScope || t.id === teamScope; }).map(function (t) {
+    return '<option value="' + t.id + '"' + (editing && editing.team_id === t.id ? ' selected' : '') + '>' + esc(t.name) + '</option>';
+  }).join('');
+  let html = '<div class="section-title"><h1>巡检点位</h1>' +
+    '<a class="btn ghost small" href="#" onclick="go(\'base\');return false">返回基础数据</a></div>' +
+    '<div class="card"><table><tr><th>编码</th><th>名称</th><th>区域/类型</th><th>责任队伍</th><th>状态</th><th></th></tr>' +
+    (rows.length ? rows.map(function (x) {
+      return '<tr><td>' + esc(x.code) + '</td><td>' + esc(x.name) + '<div class="small muted">' + esc(x.location || '') + '</div></td>' +
+        '<td>' + esc(x.area) + ' / ' + esc(x.ptype) + '</td><td>' + esc(teamName(x.team_id)) + '</td>' +
+        '<td>' + (x.active ? badge('approved', '启用') : badge('pending', '停用')) + '</td>' +
+        '<td class="right"><a href="#" onclick="go(\'points\',{edit:' + x.id + '});return false">编辑</a>　' +
+        '<a href="#" onclick="togglePoint(' + x.id + ');return false">' + (x.active ? '停用' : '启用') + '</a></td></tr>';
+    }).join('') : '<tr><td colspan="6" class="muted">暂无点位</td></tr>') + '</table></div>';
+  html += '<form class="card" onsubmit="return savePoint(event,' + (editing ? editing.id : 0) + ')">' +
+    '<h3>' + (editing ? '编辑点位' : '新增点位') + '</h3>' +
+    '<div class="grid cols-2">' +
+      '<label class="field"><span>点位编码</span><input type="text" id="point_code" value="' + esc(editing ? editing.code : '') + '" placeholder="如 P005">' +
+        hint('建议字母+数字，如 P005，编码需唯一。') + '</label>' +
+      '<label class="field"><span>点位名称</span><input type="text" id="point_name" value="' + esc(editing ? editing.name : '') + '"></label>' +
+      '<label class="field"><span>区域</span><input type="text" id="point_area" value="' + esc(editing ? editing.area : '') + '" placeholder="如 教学区"></label>' +
+      '<label class="field"><span>场所类型</span><input type="text" id="point_ptype" value="' + esc(editing ? editing.ptype : '') + '" placeholder="如 教学楼"></label>' +
+      '<label class="field"><span>责任队伍</span><select id="point_team">' + teamOptions + '</select></label>' +
+      '<label class="field"><span>位置说明</span><input type="text" id="point_location" value="' + esc(editing ? (editing.location || '') : '') + '" placeholder="如 A栋一层东侧"></label>' +
+    '</div>' +
+    '<label class="field"><span><input type="checkbox" id="point_active" ' + (!editing || editing.active ? 'checked' : '') + '> 启用</span></label>' +
+    '<div class="actions"><button class="btn" type="submit">保存</button>' +
+    (editing ? '<a class="btn ghost" href="#" onclick="go(\'points\');return false">取消</a>' : '') + '</div></form>';
+  return html;
+}
+function savePoint(ev, id) {
+  ev.preventDefault();
+  const code = $('point_code').value.trim();
+  const name = $('point_name').value.trim();
+  const area = $('point_area').value.trim();
+  const ptype = $('point_ptype').value.trim();
+  const teamId = Number($('point_team').value);
+  const location = $('point_location').value.trim();
+  const active = $('point_active').checked ? 1 : 0;
+  if (!code || !name || !area || !ptype || !teamId) { alert('请填写编码、名称、区域、类型和责任队伍'); return false; }
+  if (DB.points.some(function (x) { return x.code === code && x.id !== id; })) { alert('点位编码已存在'); return false; }
+  if (id) {
+    const x = find(DB.points, id);
+    x.code = code; x.name = name; x.area = area; x.ptype = ptype; x.team_id = teamId; x.location = location; x.active = active;
+  } else {
+    DB.points.push({id:nid('point', DB.points), code:code, name:name, area:area, ptype:ptype, team_id:teamId, location:location, active:active});
+  }
+  save(); go('points'); return false;
+}
+function togglePoint(id) {
+  const x = find(DB.points, id);
+  if (!x) return;
+  x.active = x.active ? 0 : 1;
+  save(); go('points');
+}
+
+function itemsView(u, p) {
+  const editable = u.role === 'admin';
+  const editing = p.edit ? find(DB.checkItems, p.edit) : null;
+  let html = '<div class="section-title"><h1>检查事项</h1>' +
+    '<a class="btn ghost small" href="#" onclick="go(\'base\');return false">返回基础数据</a></div>' +
+    '<div class="card"><table><tr><th>场所类型</th><th>检查事项</th><th>正常判定</th><th>异常提示</th><th></th></tr>' +
+    (DB.checkItems.length ? DB.checkItems.map(function (x) {
+      return '<tr><td>' + esc(x.ptype) + '</td><td>' + esc(x.name) + '</td><td class="small">' + esc(x.normal_std) + '</td>' +
+        '<td class="small">' + esc(x.abnormal_hint) + '</td><td class="right">' +
+        (editable ? '<a href="#" onclick="go(\'items\',{edit:' + x.id + '});return false">编辑</a>' : '—') + '</td></tr>';
+    }).join('') : '<tr><td colspan="5" class="muted">暂无检查事项</td></tr>') + '</table></div>';
+  if (editable) {
+    html += '<form class="card" onsubmit="return saveItem(event,' + (editing ? editing.id : 0) + ')">' +
+      '<h3>' + (editing ? '编辑检查事项' : '新增检查事项') + '</h3>' +
+      '<div class="grid cols-2">' +
+        '<label class="field"><span>场所类型</span><input type="text" id="item_ptype" value="' + esc(editing ? editing.ptype : '') + '" placeholder="如 教学楼"></label>' +
+        '<label class="field"><span>检查事项</span><input type="text" id="item_name" value="' + esc(editing ? editing.name : '') + '"></label>' +
+        '<label class="field"><span>正常判定</span><input type="text" id="item_normal" value="' + esc(editing ? editing.normal_std : '') + '"></label>' +
+        '<label class="field"><span>异常提示</span><input type="text" id="item_abnormal" value="' + esc(editing ? editing.abnormal_hint : '') + '"></label>' +
+      '</div>' +
+      '<div class="actions"><button class="btn" type="submit">保存</button>' +
+      (editing ? '<a class="btn ghost" href="#" onclick="go(\'items\');return false">取消</a>' : '') + '</div></form>';
+  }
+  return html;
+}
+function saveItem(ev, id) {
+  ev.preventDefault();
+  const ptype = $('item_ptype').value.trim();
+  const name = $('item_name').value.trim();
+  const normal = $('item_normal').value.trim();
+  const abnormal = $('item_abnormal').value.trim();
+  if (!ptype || !name) { alert('请填写场所类型和检查事项'); return false; }
+  if (id) {
+    const x = find(DB.checkItems, id);
+    x.ptype = ptype; x.name = name; x.normal_std = normal; x.abnormal_hint = abnormal;
+  } else {
+    DB.checkItems.push({id:nid('item', DB.checkItems), ptype:ptype, name:name, normal_std:normal, abnormal_hint:abnormal});
+  }
+  save(); go('items'); return false;
+}
+
+
+/* ============ 启动 ============ */
+render();
+window.addEventListener('DOMContentLoaded', function () {
+  if (state.view === 'planNew') updatePlanOptions();
+});
+</script>
+</body>
+</html>

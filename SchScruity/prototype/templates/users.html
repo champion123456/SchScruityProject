@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}用户管理 - 校园安全智能巡检{% endblock %}
+{% block content %}
+<h1>用户管理</h1>
+
+<div class="card">
+  <table>
+    <tr><th>用户名</th><th>姓名</th><th>角色</th><th>队伍</th><th>岗位</th><th>状态</th><th>重置密码</th><th></th></tr>
+    {% for u in users %}
+    <tr>
+      <td>{{ u.username }}</td>
+      <td>{{ u.name }}</td>
+      <td>{{ ROLE[u.role] }}</td>
+      <td>{{ u.team_name or '—' }}</td>
+      <td>{{ u.post or '' }}</td>
+      <td>{% if u.active %}<span class="badge approved">启用</span>{% else %}<span class="badge pending">停用</span>{% endif %}</td>
+      <td>
+        <form method="post" action="{{ url_for('admin_user_reset', user_id=u.id) }}" class="inline" style="margin:0">
+          <input type="text" name="password" placeholder="留空用默认密码" style="width:150px">
+          <button class="btn small ghost" type="submit">重置</button>
+        </form>
+      </td>
+      <td class="right">
+        <form method="post" action="{{ url_for('admin_user_toggle', user_id=u.id) }}" style="margin:0">
+          <button class="btn small {% if u.active %}danger{% endif %}" type="submit">{{ '停用' if u.active else '启用' }}</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+
+<form method="post" action="{{ url_for('admin_user_create') }}" class="card">
+  <h3>新增用户</h3>
+  <div class="grid cols-2">
+    <label class="field"><span>用户名（英文）</span>
+      <input type="text" name="username" required pattern="[A-Za-z0-9_.-]{3,32}" placeholder="如 inspector4">
+      <div class="muted small" style="margin-top:4px">3-32 位英文、数字、下划线、点或短横线，登录时使用。</div>
+    </label>
+    <label class="field"><span>姓名</span>
+      <input type="text" name="name" required placeholder="如 孙巡检">
+    </label>
+    <label class="field"><span>角色</span>
+      <select name="role">
+        <option value="inspector">巡检员</option>
+        <option value="manager">巡检负责人</option>
+        <option value="admin">管理员</option>
+      </select>
+    </label>
+    <label class="field"><span>所属队伍（管理员可不选）</span>
+      <select name="team_id">
+        <option value="">无</option>
+        {% for t in teams %}<option value="{{ t.id }}">{{ t.name }}（{{ t.code }}）</option>{% endfor %}
+      </select>
+    </label>
+    <label class="field"><span>岗位</span>
+      <input type="text" name="post" placeholder="如 巡查队员">
+    </label>
+  </div>
+  <div class="actions"><button class="btn" type="submit">创建用户</button></div>
+  <p class="hint" style="margin-top:12px">新用户初始密码为 <b>{{ default_password }}</b>，可在列表中重置为其他密码。</p>
+</form>
+{% endblock %}

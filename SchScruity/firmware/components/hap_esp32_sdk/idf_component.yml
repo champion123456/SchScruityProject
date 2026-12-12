@@ -1,0 +1,4 @@
+version: "0.3.0"
+description: "HAP Framework ESP32 prebuilt component"
+targets:
+  - esp32s3

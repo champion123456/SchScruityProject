@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}基础数据 - 校园安全智能巡检{% endblock %}
+{% block content %}
+<h1>基础数据</h1>
+<div class="grid cols-3">
+  <div class="card">
+    <div class="section-title"><h3>队伍</h3><span class="badge pending">{{ counts.teams }} 项</span></div>
+    <p class="muted small">队伍编码、责任范围与启停。</p>
+    <a class="btn small" href="{{ url_for('admin_teams') }}">管理</a>
+  </div>
+  <div class="card">
+    <div class="section-title"><h3>巡检点位</h3><span class="badge pending">{{ counts.points }} 项</span></div>
+    <p class="muted small">点位编码、区域、责任队伍与位置。</p>
+    <a class="btn small" href="{{ url_for('admin_points') }}">管理</a>
+  </div>
+  <div class="card">
+    <div class="section-title"><h3>检查事项</h3><span class="badge pending">{{ counts.check_items }} 项</span></div>
+    <p class="muted small">按场所类型维护检查内容与判定标准。</p>
+    <a class="btn small" href="{{ url_for('admin_items') }}">管理</a>
+  </div>
+</div>
+<p class="hint">停用的队伍和点位不会出现在新建计划的可选项中，历史记录继续保留。</p>
+{% endblock %}

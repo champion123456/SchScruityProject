@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}新建计划 - 校园安全智能巡检{% endblock %}
+{% block content %}
+<h1>新建巡检计划</h1>
+
+{% if templates %}
+<form method="get" action="{{ url_for('plan_new') }}" class="card">
+  <div class="inline">
+    <span class="muted small">从模板载入</span>
+    <select name="template_id" style="max-width:320px">
+      {% for t in templates %}<option value="{{ t.id }}" {% if selected and selected.id == t.id %}selected{% endif %}>{{ t.name }}</option>{% endfor %}
+    </select>
+    <button class="btn ghost small" type="submit">载入模板</button>
+    {% if selected %}<span class="muted small">已载入：{{ selected.name }}</span>{% endif %}
+  </div>
+</form>
+{% endif %}
+
+<form method="post" class="card">
+  <label class="field"><span>计划名称</span>
+    <input type="text" name="name" value="{{ selected.name if selected else '' }}" placeholder="例如：今日日常巡检" required>
+  </label>
+  <div class="grid cols-2">
+    <label class="field"><span>计划日期</span>
+      <input type="date" name="plan_date" value="{{ default_date }}" required>
+    </label>
+    <label class="field"><span>任务类型</span>
+      <select name="ptype">
+        {% for k, v in PLAN_TYPE.items() %}<option value="{{ k }}" {% if selected and selected.ptype == k %}selected{% endif %}>{{ v }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="field"><span>责任队伍</span>
+      <select name="team_id" required>
+        {% for t in teams %}<option value="{{ t.id }}" {% if selected and selected.team_id == t.id %}selected{% endif %}>{{ t.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="field"><span>执行人</span>
+      <select name="assignee_id" required>
+        {% for u in people %}<option value="{{ u.id }}" {% if selected and selected.assignee_id == u.id %}selected{% endif %}>{{ u.name }}（{{ ROLE[u.role] }}）</option>{% endfor %}
+      </select>
+    </label>
+    <label class="field"><span>时间窗</span>
+      <input type="text" name="window" value="{{ selected.window if selected else '08:30-11:30' }}">
+      <div class="muted small" style="margin-top:4px">格式 HH:MM-HH:MM，如 08:30-11:30。</div>
+    </label>
+    <label class="field"><span>活动标识（重大活动填写）</span>
+      <input type="text" name="activity" placeholder="例如：校运动会保障">
+    </label>
+  </div>
+
+  <h3 style="margin-top:8px">选择巡检点位</h3>
+  <div class="grid cols-2">
+    {% for p in points %}
+    <label class="checkbox">
+      <input type="checkbox" name="point_ids" value="{{ p.id }}" {% if p.id in selected_point_ids %}checked{% endif %}>
+      <span>
+        <strong>{{ p.name }}</strong>
+        <span class="muted small">{{ p.code }} · {{ p.area }} · {{ p.ptype }}</span>
+      </span>
+    </label>
+    {% endfor %}
+  </div>
+
+  <label class="field"><span><input type="checkbox" name="save_template"> 同时保存为计划模板</span></label>
+  <div class="actions">
+    <button class="btn" type="submit">保存为草稿</button>
+    <a class="btn ghost" href="{{ url_for('plans_list') }}">返回</a>
+  </div>
+  <p class="hint" style="margin-top:12px">保存后需在计划列表点击「发布」，任务才会下发到巡检员移动端。同一执行人同一时间窗已有任务时会提示冲突。</p>
+</form>
+{% endblock %}

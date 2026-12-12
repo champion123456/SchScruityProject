@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}巡检计划 - 校园安全智能巡检{% endblock %}
+{% block content %}
+<div class="section-title">
+  <h1>巡检计划</h1>
+  <a class="btn" href="{{ url_for('plan_new') }}">新建计划</a>
+</div>
+<div class="card">
+  <table>
+    <tr>
+      <th>计划</th><th>日期</th><th>类型</th><th>队伍</th><th>任务数</th><th>状态</th><th></th>
+    </tr>
+    {% for p in plans %}
+    <tr>
+      <td>{{ p.name }}{% if p.activity %}<div class="small muted">活动：{{ p.activity }}</div>{% endif %}
+        {% if p.cancel_reason %}<div class="small muted">取消原因：{{ p.cancel_reason }}</div>{% endif %}</td>
+      <td>{{ p.plan_date }}</td>
+      <td>{{ PLAN_TYPE[p.ptype] }}</td>
+      <td>{{ p.team_name }}</td>
+      <td>{{ p.task_count }}</td>
+      <td>
+        {% if p.status == 'published' %}
+          <span class="badge approved">已发布</span>
+        {% elif p.status == 'cancelled' %}
+          <span class="badge cancelled">已取消</span>
+        {% else %}
+          <span class="badge pending">草稿</span>
+        {% endif %}
+      </td>
+      <td class="right">
+        {% if p.status == 'draft' %}
+        <form method="post" action="{{ url_for('plan_publish', plan_id=p.id) }}" style="margin:0">
+          <button class="btn small" type="submit">发布</button>
+        </form>
+        {% elif p.status == 'published' %}
+        <a class="btn small danger" href="{{ url_for('plan_cancel', plan_id=p.id) }}">取消</a>
+        {% else %}
+          <span class="small muted">—</span>
+        {% endif %}
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="7" class="muted">暂无计划</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}

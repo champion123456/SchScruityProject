@@ -1,0 +1,5 @@
+CONFIG_FREERTOS_HZ=1000
+CONFIG_FREERTOS_TIMER_TASK_STACK_DEPTH=3072
+
+# Filename capacity for asset packing and mmap_assets reading, including NUL.
+CONFIG_MMAP_FILE_NAME_LENGTH=32

@@ -1,0 +1,19 @@
+# CMake, ESP-IDF, and local build output
+build/
+build-*/
+build_check/
+cmake-build-*/
+out/
+/bin/
+managed_components/
+compile_commands.json
+CMakeUserPresets.json
+sdkconfig
+sdkconfig.old
+sdkconfig.ci
+firmware/build/
+firmware/managed_components/
+attachments/
+/evidence/
+flash-logs/
+firmware/flash-logs/

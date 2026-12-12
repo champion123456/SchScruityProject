@@ -1,0 +1,6 @@
+file(SIZE "${MODEL_IMAGE}" bytes)
+math(EXPR capacity "${PARTITION_BYTES}")
+if(bytes EQUAL 0 OR bytes GREATER capacity)
+  message(FATAL_ERROR "Wake model ${bytes} bytes does not fit srmodels (${capacity} bytes)")
+endif()
+message(STATUS "HAP wake model: ${bytes} / ${capacity} bytes")

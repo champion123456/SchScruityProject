@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}校园安全智能巡检{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+{% if user %}
+<header class="topbar">
+  <div class="brand">校园安全智能巡检 · 原型</div>
+  <nav>
+    {% if user.role == 'admin' %}
+      <a href="{{ url_for('admin_dashboard') }}">驾驶舱</a>
+      <a href="{{ url_for('plans_list') }}">计划</a>
+      <a href="{{ url_for('admin_base') }}">基础数据</a>
+      <a href="{{ url_for('stats') }}">统计</a>
+      <a href="{{ url_for('reports') }}">周报</a>
+      <a href="{{ url_for('admin_rules') }}">规则</a>
+      <a href="{{ url_for('admin_users') }}">用户</a>
+    {% elif user.role == 'manager' %}
+      <a href="{{ url_for('manager_home') }}">工作台</a>
+      <a href="{{ url_for('plans_list') }}">计划</a>
+      <a href="{{ url_for('stats') }}">统计</a>
+    {% else %}
+      <a href="{{ url_for('inspector_home') }}">我的任务</a>
+    {% endif %}
+    <a href="{{ url_for('notices') }}">通知{% if unread_notices %} <span class="badge urgent">{{ unread_notices }}</span>{% endif %}</a>
+  </nav>
+  <div class="who">{{ user.name }} · {{ ROLE[user.role] }}{% if user.team_name %} · {{ user.team_name }}{% endif %}<a href="{{ url_for('change_password') }}">修改密码</a><a href="{{ url_for('logout') }}">退出</a></div>
+</header>
+{% endif %}
+<main class="{% block main_class %}{% endblock %}">
+  {% with msgs = get_flashed_messages() %}
+    {% if msgs %}<div class="flash">{% for m in msgs %}<div>{{ m }}</div>{% endfor %}</div>{% endif %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

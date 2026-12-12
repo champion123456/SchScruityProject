@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}审核巡检记录 - 校园安全智能巡检{% endblock %}
+{% block content %}
+<h1>审核巡检记录</h1>
+
+<div class="card">
+  <div class="meta">
+    <span>计划：{{ task.plan_name }}</span>
+    <span>日期：{{ task.plan_date }}</span>
+    <span>点位：{{ task.point_code }} {{ task.point_name }}</span>
+    <span>执行人：{{ task.assignee_name }}</span>
+    <span>时间窗：{{ task.window }}</span>
+    <span>状态：<span class="badge {{ task.status }}">{{ TASK_STATUS[task.status] }}</span></span>
+  </div>
+  <h3>检查事项</h3>
+  <p>{{ task.checklist }}</p>
+  <p class="muted small">位置：{{ task.area }} · {{ task.location }}</p>
+</div>
+
+{% if record %}
+<div class="card">
+  <div class="section-title">
+    <h3>现场记录</h3>
+    <span class="badge {{ record.result }}">{{ RESULT[record.result] }}</span>
+  </div>
+  <div class="meta">
+    <span>提交人：{{ record.submitter_name }}</span>
+    <span>提交时间：{{ record.created_at }}</span>
+    {% if record.level %}<span>建议等级：<span class="badge {{ record.level }}">{{ LEVEL[record.level] }}</span></span>{% endif %}
+  </div>
+  <p>{{ record.description or '现场检查未发现异常。' }}</p>
+  {% if rule_result %}
+  <p class="hint" style="margin-top:8px">规则提示：{{ rule_result.category }} · 建议等级
+    <span class="badge {{ rule_result.level }}">{{ LEVEL[rule_result.level] }}</span>
+    · 命中词 {{ rule_result.words|join('、') }} · 规则版本 {{ rule_result.version }}
+    　人工等级：<span class="badge {{ record.level or 'normal' }}">{{ LEVEL[record.level or 'normal'] }}</span>
+  </p>
+  {% endif %}
+  {% if record.location_info %}<p class="muted small">{{ record.location_info }}</p>{% endif %}
+  {% if record.photo %}
+  <img class="photo" src="{{ url_for('static', filename='uploads/' ~ record.photo) }}" alt="现场照片">
+  {% endif %}
+</div>
+{% else %}
+<div class="card"><p class="muted">该任务尚无现场记录。</p></div>
+{% endif %}
+
+{% if hazard %}
+<div class="card">
+  <div class="section-title">
+    <h3>关联隐患</h3>
+    <span class="badge {{ hazard.status }}">{{ HAZARD_STATUS[hazard.status] }}</span>
+  </div>
+  <p>{{ hazard.description }}</p>
+  <a class="btn ghost small" href="{{ url_for('hazard_detail', hazard_id=hazard.id) }}">进入隐患处置</a>
+</div>
+{% endif %}
+
+{% if task.status == 'submitted' and record and record.status == 'submitted' %}
+<div class="card">
+  <h3>审核处理</h3>
+  <form method="post">
+    <label class="field"><span>审核意见（退回复填）</span>
+      <textarea name="comment" placeholder="例如：照片未反映检查对象，请补充通道全景照片"></textarea>
+    </label>
+    <div class="actions">
+      <button class="btn" name="action" value="approve" type="submit">审核通过</button>
+      <button class="btn danger" name="action" value="reject" type="submit">退回补充</button>
+    </div>
+  </form>
+</div>
+{% endif %}
+
+{% if records|length > 1 %}
+<div class="card">
+  <h3>提交历史</h3>
+  <div class="timeline">
+    {% for r in records %}
+    <div class="item">
+      <div><strong>{{ r.created_at }}</strong> · {{ r.submitter_name }} · <span class="badge {{ r.status }}">{{ TASK_STATUS[r.status] if r.status in TASK_STATUS else r.status }}</span></div>
+      <div class="muted small">{{ r.description or '无异常描述' }}{% if r.review_comment %} · 审核意见：{{ r.review_comment }}{% endif %}</div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}

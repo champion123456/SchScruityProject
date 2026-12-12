@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}统计分析 - 校园安全智能巡检{% endblock %}
+{% block content %}
+<h1>统计分析</h1>
+<p class="muted small">{{ week_start }} 至 {{ today }} · 统计由服务端按完整数据集计算</p>
+
+<div class="grid cols-2">
+  <div class="card">
+    <h3>本期（近 7 日）</h3>
+    <table>
+      <tr><th>指标</th><th>数值</th></tr>
+      <tr><td>有效任务数</td><td>{{ week_m.total }}</td></tr>
+      <tr><td>已提交数</td><td>{{ week_m.submitted }}</td></tr>
+      <tr><td>审核通过数</td><td>{{ week_m.approved }}</td></tr>
+      <tr><td>任务提交率</td><td>{{ week_m.submit_rate ~ '%' if week_m.submit_rate is not none else '无适用任务' }}</td></tr>
+      <tr><td>审核通过完成率</td><td>{{ week_m.pass_rate ~ '%' if week_m.pass_rate is not none else '无适用任务' }}</td></tr>
+      <tr><td>新增隐患数</td><td>{{ week_m.new_hazards }}</td></tr>
+      <tr><td>关闭隐患数</td><td>{{ week_m.closed_hazards }}</td></tr>
+    </table>
+  </div>
+  <div class="card">
+    <h3>今日</h3>
+    <table>
+      <tr><th>指标</th><th>数值</th></tr>
+      <tr><td>有效任务数</td><td>{{ today_m.total }}</td></tr>
+      <tr><td>已提交数</td><td>{{ today_m.submitted }}</td></tr>
+      <tr><td>审核通过数</td><td>{{ today_m.approved }}</td></tr>
+      <tr><td>待审核数</td><td>{{ today_m.pending_review }}</td></tr>
+      <tr><td>待办隐患数</td><td>{{ today_m.open_hazards }}</td></tr>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <h3>点位异常分布</h3>
+  <table>
+    <tr><th>点位编码</th><th>点位名称</th><th>区域</th><th>隐患次数</th></tr>
+    {% for p in points %}
+    <tr><td>{{ p.code }}</td><td>{{ p.name }}</td><td>{{ p.area }}</td><td>{{ p.c }}</td></tr>
+    {% endfor %}
+  </table>
+</div>
+
+<div class="card">
+  <h3>队伍隐患办理量</h3>
+  <table>
+    <tr><th>队伍</th><th>隐患数</th></tr>
+    {% for t in by_team %}
+    <tr><td>{{ t.name }}</td><td>{{ t.c }}</td></tr>
+    {% endfor %}
+  </table>
+</div>
+
+<div class="card">
+  <h3>指标口径</h3>
+  <table>
+    <tr><th>指标</th><th>计算口径</th></tr>
+    <tr><td>任务提交率</td><td>已提交有效任务数 ÷ 应执行有效任务数</td></tr>
+    <tr><td>审核通过完成率</td><td>已通过有效任务数 ÷ 应执行有效任务数</td></tr>
+    <tr><td>新增隐患数</td><td>服务端首次受理时间在本期，按隐患编号去重</td></tr>
+    <tr><td>关闭隐患数</td><td>本期首次核实关闭的隐患数</td></tr>
+    <tr><td>期末待办隐患数</td><td>截止时点处于待指派、处理中、待核实的隐患数</td></tr>
+  </table>
+</div>
+{% endblock %}

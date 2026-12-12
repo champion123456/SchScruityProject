@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}智能规则 - 校园安全智能巡检{% endblock %}
+{% block content %}
+<div class="section-title"><h1>智能规则</h1></div>
+
+<div class="card">
+  <table>
+    <tr><th>类别</th><th>关键词</th><th>建议等级</th><th>处置提示</th><th>版本</th><th>状态</th><th></th></tr>
+    {% for r in rules %}
+    <tr>
+      <td>{{ r.category }}</td>
+      <td class="small">{{ r.keywords }}</td>
+      <td><span class="badge {{ r.level }}">{{ LEVEL[r.level] }}</span></td>
+      <td class="small">{{ r.tip }}</td>
+      <td>{{ r.version }}</td>
+      <td>{% if r.active %}<span class="badge approved">启用</span>{% else %}<span class="badge pending">停用</span>{% endif %}</td>
+      <td class="right">
+        <a href="{{ url_for('admin_rules', edit=r.id) }}">编辑</a>
+        <form method="post" action="{{ url_for('admin_rule_toggle', rule_id=r.id) }}" style="margin:0">
+          <button class="btn small {% if r.active %}danger{% else %}ghost{% endif %}">{{ '停用' if r.active else '启用' }}</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+
+<form method="get" action="{{ url_for('admin_rules') }}" class="card">
+  <h3>规则试算</h3>
+  <label class="field"><span>现场描述</span>
+    <textarea name="test_text" placeholder="例如：教学楼消防通道堆放纸箱，通行宽度不足">{{ test_text }}</textarea>
+  </label>
+  <div class="actions"><button class="btn" type="submit">试算</button></div>
+  {% if test_result %}
+  <div class="hint" style="margin-top:12px">
+    命中规则：{{ test_result.category }} · 建议等级
+    <span class="badge {{ test_result.level }}">{{ LEVEL[test_result.level] }}</span> · 规则版本 {{ test_result.version }}<br>
+    命中词：{{ test_result.words|join('、') }}<br>处置提示：{{ test_result.tip }}
+  </div>
+  {% elif test_text %}
+  <div class="hint" style="margin-top:12px">未命中任何规则。</div>
+  {% endif %}
+</form>
+
+<form method="post" class="card">
+  <h3>{{ '编辑规则' if editing else '新增规则' }}</h3>
+  {% if editing %}<input type="hidden" name="id" value="{{ editing.id }}">{% endif %}
+  <div class="grid cols-2">
+    <label class="field"><span>类别</span><input type="text" name="category" value="{{ editing.category if editing else '' }}" placeholder="如 消防通道"></label>
+    <label class="field"><span>建议等级</span>
+      <select name="level">
+        {% for k in ['normal','major','urgent'] %}<option value="{{ k }}" {% if (editing and editing.level == k) or (not editing and k == 'normal') %}selected{% endif %}>{{ LEVEL[k] }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="field"><span>关键词（逗号分隔）</span><input type="text" name="keywords" value="{{ editing.keywords if editing else '' }}" placeholder="消防通道,堆物,堵塞"></label>
+    <label class="field"><span>处置提示</span><input type="text" name="tip" value="{{ editing.tip if editing else '' }}" placeholder="立即清理并拍照反馈"></label>
+  </div>
+  <div class="muted small" style="margin-bottom:10px">关键词用英文或中文逗号分隔；命中任一关键词即触发规则。</div>
+  <div class="actions"><button class="btn" type="submit">保存</button>{% if editing %}<a class="btn ghost" href="{{ url_for('admin_rules') }}">取消</a>{% endif %}</div>
+</form>
+{% endblock %}

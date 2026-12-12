@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}负责人工作台 - 校园安全智能巡检{% endblock %}
+{% block content %}
+<h1>巡检负责人工作台</h1>
+
+<div class="grid cols-4">
+  <div class="kpi"><div class="num">{{ review_tasks|length }}</div><div class="label">待审核记录</div></div>
+  <div class="kpi"><div class="num">{{ need_fix|length }}</div><div class="label">需补充任务</div></div>
+  <div class="kpi"><div class="num">{{ hazards|selectattr('status','equalto','pending_assign')|list|length }}</div><div class="label">待指派隐患</div></div>
+  <div class="kpi"><div class="num">{{ hazards|selectattr('status','equalto','pending_verify')|list|length }}</div><div class="label">待核实隐患</div></div>
+</div>
+
+<div class="card">
+  <h3>待审核记录</h3>
+  {% if review_tasks %}
+  <table>
+    <tr><th>日期</th><th>点位</th><th>执行人</th><th>时间窗</th><th></th></tr>
+    {% for t in review_tasks %}
+    <tr>
+      <td>{{ t.plan_date }}</td>
+      <td>{{ t.point_name }}</td>
+      <td>{{ t.assignee_name }}</td>
+      <td>{{ t.window }}</td>
+      <td class="right"><a class="btn small" href="{{ url_for('review_task', task_id=t.id) }}">审核</a></td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="muted">暂无待审核记录。</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h3>需补充任务</h3>
+  {% if need_fix %}
+  <table>
+    <tr><th>日期</th><th>点位</th><th>执行人</th><th></th></tr>
+    {% for t in need_fix %}
+    <tr>
+      <td>{{ t.plan_date }}</td>
+      <td>{{ t.point_name }}</td>
+      <td>{{ t.assignee_name }}</td>
+      <td class="right"><a href="{{ url_for('review_task', task_id=t.id) }}">查看</a></td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="muted">没有退回待补充的任务。</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h3>隐患处置</h3>
+  {% if overdue_count %}
+  <p class="hint">当前有 {{ overdue_count }} 项隐患已超过办理时限，请优先督办。</p>
+  {% endif %}
+  {% if hazards %}
+  <table>
+    <tr><th>编号</th><th>点位</th><th>等级</th><th>状态</th><th>时限</th><th>处理人</th><th></th></tr>
+    {% for h in hazards %}
+    <tr>
+      <td>HZ{{ '%04d' % h.id }}</td>
+      <td>{{ h.point_name }}</td>
+      <td><span class="badge {{ h.level }}">{{ LEVEL[h.level] }}</span></td>
+      <td><span class="badge {{ h.status }}">{{ HAZARD_STATUS[h.status] }}</span></td>
+      <td class="small">{{ h.due_at or '—' }}{% if h.status != 'closed' and h.due_at and h.due_at < now_text %} <span class="badge urgent">超时</span>{% endif %}</td>
+      <td>{{ h.assignee_name or '—' }}</td>
+      <td class="right"><a class="btn small {% if h.status != 'pending_assign' %}ghost{% endif %}" href="{{ url_for('hazard_detail', hazard_id=h.id) }}">{% if h.status == 'pending_assign' %}指派{% elif h.status == 'pending_verify' %}核实{% else %}查看{% endif %}</a></td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="muted">当前没有待办隐患。</p>
+  {% endif %}
+</div>
+{% endblock %}

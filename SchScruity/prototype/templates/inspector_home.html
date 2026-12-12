@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block main_class %}mobile{% endblock %}
+{% block title %}我的任务 - 校园安全智能巡检{% endblock %}
+{% block content %}
+<h1>我的巡检任务</h1>
+
+<div class="card">
+  <div class="section-title">
+    <h3>独立隐患上报</h3>
+    <a class="btn" href="{{ url_for('hazard_report') }}">立即上报</a>
+  </div>
+  <p class="muted small">不依赖巡检计划，发现隐患可直接上报，进入负责人待指派。</p>
+</div>
+
+<div class="grid cols-3">
+  <div class="kpi"><div class="num">{{ tasks|selectattr('status','equalto','pending')|list|length }}</div><div class="label">待执行</div></div>
+  <div class="kpi"><div class="num">{{ tasks|selectattr('status','in',['submitted','need_supplement'])|list|length }}</div><div class="label">审核中 / 待补充</div></div>
+  <div class="kpi"><div class="num">{{ tasks|selectattr('status','equalto','approved')|list|length }}</div><div class="label">已通过</div></div>
+</div>
+
+<h2>巡检任务</h2>
+{% for t in tasks %}
+<div class="card">
+  <div class="section-title">
+    <h3>{{ t.point_name }}</h3>
+    <span class="badge {{ t.status }}">{{ TASK_STATUS[t.status] }}</span>
+  </div>
+  <div class="meta">
+    <span>{{ t.plan_date }}</span>
+    <span>{{ t.window }}</span>
+    <span>{{ t.area }}</span>
+  </div>
+  <p class="muted small">{{ t.checklist }}</p>
+  <a class="btn {% if t.status not in ['pending','need_supplement'] %}ghost{% endif %}" href="{{ url_for('task_form', task_id=t.id) }}">
+    {% if t.status == 'pending' %}去检查{% elif t.status == 'need_supplement' %}补充并重报{% else %}查看{% endif %}
+  </a>
+</div>
+{% else %}
+<div class="card"><p class="muted">今天没有分配给你的巡检任务。</p></div>
+{% endfor %}
+
+<h2>待处理隐患</h2>
+{% for h in hazards %}
+<div class="card">
+  <div class="section-title">
+    <h3>{{ h.point_name }}</h3>
+    <span class="badge {{ h.status }}">{{ HAZARD_STATUS[h.status] }}</span>
+  </div>
+  <div class="meta">
+    <span><span class="badge {{ h.level }}">{{ LEVEL[h.level] }}</span></span>
+    {% if h.due_at %}<span>时限：{{ h.due_at }}</span>{% endif %}
+  </div>
+  <p>{{ h.description }}</p>
+  <a class="btn {% if h.status != 'processing' %}ghost{% endif %}" href="{{ url_for('hazard_detail', hazard_id=h.id) }}">
+    {% if h.status == 'processing' %}提交处理反馈{% else %}查看进度{% endif %}
+  </a>
+</div>
+{% else %}
+<div class="card"><p class="muted">暂未指派给你的隐患。</p></div>
+{% endfor %}
+{% endblock %}

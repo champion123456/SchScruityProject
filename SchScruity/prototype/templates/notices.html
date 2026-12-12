@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}通知与待办 - 校园安全智能巡检{% endblock %}
+{% block content %}
+<div class="section-title">
+  <h1>通知与待办</h1>
+  {% if notices|selectattr('read','equalto',0)|list %}
+  <form method="post" action="{{ url_for('notices_read_all') }}" style="margin:0">
+    <button class="btn ghost small" type="submit">全部标为已读</button>
+  </form>
+  {% endif %}
+</div>
+{% for n in notices %}
+<a class="card" style="display:block;color:inherit;text-decoration:none" href="{{ url_for('notice_open', notice_id=n.id) }}">
+  <div class="section-title">
+    <h3>{% if not n.read %}<span class="badge urgent">未读</span> {% endif %}{{ n.title }}</h3>
+    <span class="muted small">{{ n.created_at }}</span>
+  </div>
+  <p class="muted small" style="margin:0">{{ n.body }}</p>
+</a>
+{% else %}
+<div class="card"><p class="muted">暂无通知。</p></div>
+{% endfor %}
+{% endblock %}

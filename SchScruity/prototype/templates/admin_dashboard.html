@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}驾驶舱 - 校园安全智能巡检{% endblock %}
+{% block content %}
+<div class="section-title">
+  <h1>管理工作驾驶舱</h1>
+  <span class="muted small">统计日期：{{ today }}（数据实时计算）</span>
+</div>
+
+<div class="grid cols-4">
+  <div class="kpi">
+    <div class="num">{{ today_m.total }}</div>
+    <div class="label">今日有效任务</div>
+    <div class="sub">提交率 {{ today_m.submit_rate ~ '%' if today_m.submit_rate is not none else '无适用任务' }}</div>
+  </div>
+  <div class="kpi">
+    <div class="num">{{ today_m.submitted }}</div>
+    <div class="label">已提交记录</div>
+    <div class="sub">待审核 {{ today_m.pending_review }}</div>
+  </div>
+  <div class="kpi">
+    <div class="num">{{ today_m.approved }}</div>
+    <div class="label">审核通过</div>
+    <div class="sub">通过率 {{ today_m.pass_rate ~ '%' if today_m.pass_rate is not none else '无适用任务' }}</div>
+  </div>
+  <div class="kpi">
+    <div class="num">{{ today_m.open_hazards }}</div>
+    <div class="label">期末待办隐患</div>
+    <div class="sub">今日新增 {{ today_m.new_hazards }} / 关闭 {{ today_m.closed_hazards }}</div>
+  </div>
+</div>
+
+<div class="grid cols-2">
+  <div class="card">
+    <h3>近 7 日运行指标</h3>
+    <table>
+      <tr><th>指标</th><th>数值</th></tr>
+      <tr><td>有效任务数</td><td>{{ week_m.total }}</td></tr>
+      <tr><td>已提交数</td><td>{{ week_m.submitted }}</td></tr>
+      <tr><td>审核通过数</td><td>{{ week_m.approved }}</td></tr>
+      <tr><td>任务提交率</td><td>{{ week_m.submit_rate ~ '%' if week_m.submit_rate is not none else '无适用任务' }}</td></tr>
+      <tr><td>审核通过完成率</td><td>{{ week_m.pass_rate ~ '%' if week_m.pass_rate is not none else '无适用任务' }}</td></tr>
+      <tr><td>新增隐患 / 关闭隐患</td><td>{{ week_m.new_hazards }} / {{ week_m.closed_hazards }}</td></tr>
+    </table>
+  </div>
+  <div class="card">
+    <h3>待办隐患等级分布</h3>
+    {% if level_dist %}
+    <table>
+      <tr><th>等级</th><th>数量</th></tr>
+      {% for row in level_dist %}
+      <tr>
+        <td><span class="badge {{ row.level }}">{{ LEVEL[row.level] }}</span></td>
+        <td>{{ row.c }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+    {% else %}
+    <p class="muted">当前没有待办隐患。</p>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <h3>队伍工作量（今日）</h3>
+  {% if team_stats %}
+  <table>
+    <tr><th>队伍</th><th>任务数</th><th>已提交</th><th>已通过</th></tr>
+    {% for t in team_stats %}
+    <tr><td>{{ t.name }}</td><td>{{ t.total }}</td><td>{{ t.submitted }}</td><td>{{ t.approved }}</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="muted">今日暂无已发布任务。</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h3>最近任务</h3>
+  <table>
+    <tr><th>日期</th><th>点位</th><th>执行人</th><th>状态</th><th></th></tr>
+    {% for t in recent %}
+    <tr>
+      <td>{{ t.plan_date }}</td>
+      <td>{{ t.point_name }}</td>
+      <td>{{ t.assignee_name }}</td>
+      <td><span class="badge {{ t.status }}">{{ TASK_STATUS[t.status] }}</span></td>
+      <td class="right"><a href="{{ url_for('review_task', task_id=t.id) }}">查看</a></td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}

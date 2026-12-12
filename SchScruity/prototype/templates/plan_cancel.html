@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}取消计划 - 校园安全智能巡检{% endblock %}
+{% block content %}
+<h1>取消计划</h1>
+<div class="card">
+  <div class="meta"><span>计划：{{ plan.name }}</span><span>日期：{{ plan.plan_date }}</span><span>状态：{{ plan.status }}</span></div>
+  <p class="muted small">取消后未执行任务会同步取消，历史记录继续保留。</p>
+</div>
+<form method="post" class="card" style="max-width:620px">
+  <label class="field"><span>取消原因（必填）</span>
+    <textarea name="cancel_reason" required placeholder="例如：临时调整巡检安排"></textarea>
+  </label>
+  <div class="actions">
+    <button class="btn danger" type="submit">确认取消</button>
+    <a class="btn ghost" href="{{ url_for('plans_list') }}">返回</a>
+  </div>
+</form>
+{% endblock %}

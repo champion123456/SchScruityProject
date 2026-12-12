@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>巡检周报</title>
+<style>
+body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;padding:28px;color:#1f2a37}
+h1{font-size:22px}h2{font-size:16px;margin-top:22px}
+table{width:100%;border-collapse:collapse;margin:10px 0}
+th,td{border:1px solid #ddd;padding:7px;text-align:left;font-size:13px}
+th{background:#f4f6f9}
+</style></head><body>
+<h1>校园安全巡检周报</h1>
+<p>统计范围：{{ r.start_date }} 至 {{ r.end_date }}　生成时间：{{ r.generated_at }}</p>
+<h2>核心指标</h2>
+<table>
+<tr><td>有效任务数</td><td>{{ data.metrics.total }}</td></tr>
+<tr><td>已提交数</td><td>{{ data.metrics.submitted }}</td></tr>
+<tr><td>审核通过数</td><td>{{ data.metrics.approved }}</td></tr>
+<tr><td>任务提交率</td><td>{{ data.metrics.submit_rate ~ '%' if data.metrics.submit_rate is not none else '无适用任务' }}</td></tr>
+<tr><td>审核通过完成率</td><td>{{ data.metrics.pass_rate ~ '%' if data.metrics.pass_rate is not none else '无适用任务' }}</td></tr>
+<tr><td>新增隐患 / 关闭隐患</td><td>{{ data.metrics.new_hazards }} / {{ data.metrics.closed_hazards }}</td></tr>
+</table>
+<h2>队伍完成情况</h2>
+<table><tr><th>队伍</th><th>任务数</th><th>已提交</th><th>已通过</th><th>隐患数</th></tr>
+{% for t in data.teams %}<tr><td>{{ t.name }}</td><td>{{ t.total }}</td><td>{{ t.submitted or 0 }}</td><td>{{ t.approved or 0 }}</td><td>{{ t.hazards }}</td></tr>{% endfor %}
+</table>
+<h2>点位异常分布</h2>
+<table><tr><th>点位</th><th>区域</th><th>隐患次数</th></tr>
+{% for p in data.points %}<tr><td>{{ p.name }}</td><td>{{ p.area }}</td><td>{{ p.c }}</td></tr>{% endfor %}
+</table>
+{% if r.note %}<h2>补充说明</h2><p>{{ r.note }}</p>{% endif %}
+</body></html>
