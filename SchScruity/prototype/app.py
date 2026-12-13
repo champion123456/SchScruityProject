@@ -50,7 +50,14 @@ if os.environ.get("COOKIE_SECURE") == "1":
     app.config["SESSION_COOKIE_SECURE"] = True
 
 DEFAULT_PASSWORD = os.environ.get("DEFAULT_PASSWORD", "Campus@123")
-DUMMY_HASH = generate_password_hash("not-a-real-password")
+PASSWORD_METHOD = os.environ.get("PASSWORD_HASH_METHOD", "scrypt")
+
+
+def hash_password(password):
+    return generate_password_hash(password, method=PASSWORD_METHOD)
+
+
+DUMMY_HASH = hash_password("not-a-real-password")
 LOGIN_ATTEMPTS = {}
 LOGIN_LOCK = threading.Lock()
 LOGIN_WINDOW = 300
@@ -301,7 +308,7 @@ def migrate_schema(db):
     db.execute("UPDATE users SET must_change_password=0")
     missing = db.execute("SELECT id FROM users WHERE password_hash IS NULL OR password_hash=''").fetchall()
     if missing:
-        hashed = generate_password_hash(DEFAULT_PASSWORD)
+        hashed = hash_password(DEFAULT_PASSWORD)
         db.execute("UPDATE users SET password_hash=? WHERE password_hash IS NULL OR password_hash=''", (hashed,))
     try:
         db.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_users_username ON users(username)")
@@ -356,7 +363,7 @@ def seed():
     for username, name, role, team_id, post in users:
         run("INSERT INTO users(username,name,role,team_id,post,password_hash,must_change_password) "
             "VALUES(?,?,?,?,?,?,0)",
-            (username, name, role, team_id, post, generate_password_hash(DEFAULT_PASSWORD)))
+            (username, name, role, team_id, post, hash_password(DEFAULT_PASSWORD)))
 
     points = [
         ("P001", "教学楼A-1F消防通道", "教学区", "教学楼", "A栋一层东侧通道", 1),
@@ -514,7 +521,7 @@ def change_password():
             flash("新密码不能与当前密码相同")
         else:
             run("UPDATE users SET password_hash=?, must_change_password=0 WHERE id=?",
-                (generate_password_hash(new), u["id"]))
+                (hash_password(new), u["id"]))
             flash("密码已修改")
             return redirect(url_for("home"))
     return render_template("password.html", forced=False)
@@ -1312,7 +1319,7 @@ def admin_user_create():
     run("INSERT INTO users(username,name,role,team_id,post,password_hash,must_change_password) "
         "VALUES(?,?,?,?,?,?,0)",
         (username, name, role, team_id if role != "admin" else None, post,
-         generate_password_hash(DEFAULT_PASSWORD)))
+         hash_password(DEFAULT_PASSWORD)))
     flash("用户已创建，初始密码为 %s" % DEFAULT_PASSWORD)
     return redirect(url_for("admin_users"))
 
@@ -1328,7 +1335,7 @@ def admin_user_reset(user_id):
         flash("新密码至少 8 位")
         return redirect(url_for("admin_users"))
     run("UPDATE users SET password_hash=?, must_change_password=0 WHERE id=?",
-        (generate_password_hash(password), user_id))
+        (hash_password(password), user_id))
     flash("已重置 %s 的密码" % user["username"])
     return redirect(url_for("admin_users"))
 

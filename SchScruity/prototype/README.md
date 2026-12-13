@@ -33,7 +33,44 @@ waitress-serve --listen=0.0.0.0:5000 wsgi:application
 
 浏览器打开 <http://127.0.0.1:5000>。首次启动自动创建 SQLite 数据库 `prototype.db` 并写入演示数据。
 
-依赖：Python 3.10+、Flask、Waitress（见 `requirements.txt`）。也可用 `./run.sh` 启动。
+依赖：Python 3.10+、Flask、Waitress（见 `requirements.txt`）。
+
+更简单的方式：
+
+```bash
+./run.sh
+```
+
+`run.sh` 会自动：没有 `.venv` 就创建 → 安装依赖 → 启动 Waitress。内网已装好依赖时可：
+
+```bash
+SKIP_PIP=1 ./run.sh
+```
+
+### 后台常驻（SSH 断开也不影响）
+
+不建议在 SSH 窗口前台直接跑，SSH 超时断开后进程会被一起结束。用 systemd：
+
+```bash
+cp deploy/campus.service /etc/systemd/system/campus.service
+systemctl daemon-reload
+systemctl enable --now campus
+systemctl status campus --no-pager
+```
+
+### 关于 .venv
+
+`.venv` 不是 Windows 专用，但它是**和操作系统绑定的**：
+
+- Windows 创建的是 `.venv\Scripts\python.exe`；
+- Ubuntu 创建的是 `.venv/bin/python`；
+- Windows 的 `.venv` 不能直接拷到 Ubuntu 用，必须在 Ubuntu 上重新创建：
+
+```bash
+cd /opt/campus-inspection
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt -i https://mirrors.aliyun.com/pypi/simple/
+```
 
 ### 登录与安全
 
@@ -51,7 +88,8 @@ waitress-serve --listen=0.0.0.0:5000 wsgi:application
 
 - 初始密码统一 `Campus@123`，登录后**不强制修改**，可自愿在右上角「修改密码」。
 - 管理员可在「用户」页面新增用户、重置任意用户密码、停用/启用账号。
-- 密码使用 Werkzeug 哈希存储，不保存明文；连续 5 次密码错误锁定 5 分钟。
+- 密码使用 **scrypt** 单向哈希存储（Werkzeug `generate_password_hash(method="scrypt")`），带随机盐，不保存明文、不可逆；连续 5 次密码错误锁定 5 分钟。
+- 密码哈希保护的是数据库；网络传输仍需 HTTPS，否则密码在链路上是明文。
 - 会话 Cookie 为 HttpOnly + SameSite=Lax；关闭浏览器后需要重新登录。HTTPS 环境可设置 `COOKIE_SECURE=1`。
 - POST 请求校验 Origin/Referer，降低 CSRF 风险；响应增加 `X-Frame-Options`、`nosniff` 等安全头。
 - 上传限制 10MB；SQL 全部参数化；密钥优先取 `PROTOTYPE_SECRET`，否则自动生成并保存在 `.secret_key`（权限 600）。
@@ -86,6 +124,10 @@ waitress-serve --listen=0.0.0.0:5000 wsgi:application
 - 定期清理不需要的历史照片/记录，然后执行 `vacuum` 回收空间；
 - 已启用 WAL、`auto_vacuum=INCREMENTAL`、`PRAGMA optimize`；
 - 长期运行按方案保留策略归档：日志至少 6 个月、照片在线 1 年。
+
+### 企业微信接入
+
+完整流程见 `deploy/wecom.md`：注册企业、自建应用、可信域名、OAuth、用户绑定、拉测试成员、内网注意事项。代码适配需要 CorpId、AgentId、Secret 和 HTTPS 域名。
 
 ### 更新代码（update.sh）
 
