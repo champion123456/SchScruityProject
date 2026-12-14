@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}编辑计划 - 校园安全智能巡检{% endblock %}
+{% block content %}
+<h1>编辑计划</h1>
+<form method="post" class="card">
+  <label class="field"><span>计划名称</span>
+    <input type="text" name="name" value="{{ plan.name }}" required>
+  </label>
+  <div class="grid cols-2">
+    <label class="field"><span>计划日期</span>
+      <input type="date" name="plan_date" value="{{ plan.plan_date }}" required>
+    </label>
+    <label class="field"><span>任务类型</span>
+      <select name="ptype">
+        {% for k, v in PLAN_TYPE.items() %}<option value="{{ k }}" {% if plan.ptype == k %}selected{% endif %}>{{ v }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="field"><span>责任队伍</span>
+      <select name="team_id" required>
+        {% for t in teams %}<option value="{{ t.id }}" {% if plan.team_id == t.id %}selected{% endif %}>{{ t.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="field"><span>执行人</span>
+      <select name="assignee_id" required>
+        {% for u in people %}<option value="{{ u.id }}" {% if plan.assignee_id == u.id %}selected{% endif %}>{{ u.name }}（{{ ROLE[u.role] }}）</option>{% endfor %}
+      </select>
+    </label>
+    <label class="field"><span>时间窗</span>
+      <select name="window">
+        {% set std = ['06:00-08:00','08:00-10:00','08:30-11:30','10:00-12:00','12:00-14:00','14:00-16:00','16:00-18:00','18:00-20:00','20:00-22:00'] %}
+        {% if plan.window not in std %}<option value="{{ plan.window }}" selected>{{ plan.window }}</option>{% endif %}
+        {% for w in std %}<option value="{{ w }}" {% if plan.window == w %}selected{% endif %}>{{ w }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="field"><span>活动标识（重大活动填写）</span>
+      <input type="text" name="activity" value="{{ plan.activity or '' }}" placeholder="例如：校运动会保障">
+    </label>
+  </div>
+  <h3 style="margin-top:8px">选择巡检点位</h3>
+  <div class="grid cols-2">
+    {% for p in points %}
+    <label class="checkbox">
+      <input type="checkbox" name="point_ids" value="{{ p.id }}" {% if p.id in point_ids %}checked{% endif %}>
+      <span><strong>{{ p.name }}</strong><span class="muted small">{{ p.code }} · {{ p.area }} · {{ p.ptype }}</span></span>
+    </label>
+    {% endfor %}
+  </div>
+  <div class="actions">
+    <button class="btn" type="submit">保存修改</button>
+    <a class="btn ghost" href="{{ url_for('plan_detail', plan_id=plan.id) }}">返回</a>
+  </div>
+</form>
+{% endblock %}

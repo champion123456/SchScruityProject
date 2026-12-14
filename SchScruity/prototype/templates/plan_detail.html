@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}计划详情 - 校园安全智能巡检{% endblock %}
+{% block content %}
+<div class="section-title">
+  <h1>计划详情</h1>
+  <a class="btn ghost small" href="{{ url_for('plans_list') }}">返回计划列表</a>
+</div>
+<div class="card">
+  <div class="section-title">
+    <h3>{{ plan.name }}</h3>
+    {% if plan.status == 'published' %}<span class="badge approved">已发布</span>
+    {% elif plan.status == 'cancelled' %}<span class="badge cancelled">已取消</span>
+    {% else %}<span class="badge pending">草稿</span>{% endif %}
+  </div>
+  <div class="meta">
+    <span>日期：{{ plan.plan_date }}</span>
+    <span>类型：{{ PLAN_TYPE[plan.ptype] }}</span>
+    <span>队伍：{{ plan.team_name }}</span>
+    <span>时间窗：{{ tasks[0].window if tasks else '—' }}</span>
+    {% if plan.activity %}<span>活动：{{ plan.activity }}</span>{% endif %}
+  </div>
+  {% if plan.cancel_reason %}<p class="hint">取消原因：{{ plan.cancel_reason }}</p>{% endif %}
+  <div class="actions">
+    {% if plan.status == 'draft' %}
+    <a class="btn" href="{{ url_for('plan_edit', plan_id=plan.id) }}">编辑</a>
+    <form method="post" action="{{ url_for('plan_publish', plan_id=plan.id) }}" style="margin:0"><button class="btn" type="submit">发布</button></form>
+    <form method="post" action="{{ url_for('plan_delete', plan_id=plan.id) }}" style="margin:0" onsubmit="return confirm('确定删除这个草稿计划？');"><button class="btn danger" type="submit">删除</button></form>
+    {% elif plan.status == 'published' %}
+    <a class="btn danger" href="{{ url_for('plan_cancel', plan_id=plan.id) }}">取消计划</a>
+    {% endif %}
+  </div>
+</div>
+<div class="card">
+  <h3>任务明细</h3>
+  <table>
+    <tr><th>顺序</th><th>点位</th><th>执行人</th><th>时间窗</th><th>状态</th><th>记录</th><th>隐患</th></tr>
+    {% for t in tasks %}
+    <tr>
+      <td>{{ t.seq }}</td><td>{{ t.point_code }} {{ t.point_name }}</td><td>{{ t.assignee_name or '—' }}</td>
+      <td>{{ t.window }}</td><td><span class="badge {{ t.status }}">{{ TASK_STATUS[t.status] }}</span></td>
+      <td>{{ t.record_count }}</td><td>{{ t.hazard_count }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="7" class="muted">暂无任务</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}

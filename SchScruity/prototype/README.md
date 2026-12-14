@@ -35,28 +35,40 @@ waitress-serve --listen=0.0.0.0:5000 wsgi:application
 
 依赖：Python 3.10+、Flask、Waitress（见 `requirements.txt`）。
 
-更简单的方式：
+### 服务器常驻（推荐）
+
+在服务器上执行：
 
 ```bash
-./run.sh
+sudo ./run.sh
 ```
 
-`run.sh` 会自动：没有 `.venv` 就创建 → 安装依赖 → 启动 Waitress。内网已装好依赖时可：
+`run.sh` 会自动：没有 `.venv` 就创建 → 安装依赖 → 写入 systemd 服务 → 开机自启 → 立即启动。启动后 SSH 断开不影响服务。
+
+常用管理命令：
 
 ```bash
-SKIP_PIP=1 ./run.sh
+./run.sh status      # 查看状态
+sudo ./run.sh restart
+sudo ./run.sh stop
+sudo journalctl -u campus -f
 ```
 
-### 后台常驻（SSH 断开也不影响）
-
-不建议在 SSH 窗口前台直接跑，SSH 超时断开后进程会被一起结束。用 systemd：
+内网已装好依赖时可减少联网检查：
 
 ```bash
-cp deploy/campus.service /etc/systemd/system/campus.service
-systemctl daemon-reload
-systemctl enable --now campus
-systemctl status campus --no-pager
+sudo SKIP_PIP=1 ./run.sh
 ```
+
+### 前台调试
+
+本地调试或查看实时日志时使用：
+
+```bash
+./run.sh --foreground
+```
+
+前台模式会在当前终端运行 Waitress，关闭终端即停止。也可以手动使用 `deploy/campus.service` 安装 systemd，但通常不需要。
 
 ### 关于 .venv
 

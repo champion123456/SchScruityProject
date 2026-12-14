@@ -6,7 +6,7 @@
 
 <div class="card">
   <div class="section-title">
-    <h3>HZ{{ '%04d' % h.id }} · {{ h.point_name }}</h3>
+    <h3>{{ h.hazard_no }} · {{ h.point_name }}</h3>
     <span>
       <span class="badge {{ h.status }}">{{ HAZARD_STATUS[h.status] }}</span>
       {% if overdue %}<span class="badge urgent">超时</span>{% endif %}
@@ -29,7 +29,7 @@
   <p class="muted small">该点位此前已有 {{ related|length }} 条隐患，建议结合历史处置情况判断是否复发。</p>
   <div class="meta">
     {% for r in related %}
-    <a href="{{ url_for('hazard_detail', hazard_id=r.id) }}">HZ{{ '%04d' % r.id }}</a>
+    <a href="{{ url_for('hazard_detail', hazard_id=r.id) }}">{{ r.hazard_no }}</a>
     {% endfor %}
   </div>
 </div>
@@ -75,7 +75,7 @@
     </label>
     <div class="actions">
       <button class="btn" name="action" value="assign" type="submit">确认指派</button>
-      <a class="btn ghost" href="{{ url_for('manager_home') }}">返回</a>
+      <a class="btn ghost" href="{{ back_url }}">返回</a>
     </div>
   </form>
 </div>
@@ -93,7 +93,7 @@
     </label>
     <div class="actions">
       <button class="btn" name="action" value="transfer" type="submit">确认转派</button>
-      <a class="btn ghost" href="{{ url_for('manager_home') }}">返回</a>
+      <a class="btn ghost" href="{{ back_url }}">返回</a>
     </div>
   </form>
 </div>
@@ -130,7 +130,7 @@
 {% else %}
 <div class="card">
   <p class="muted">当前状态：{{ HAZARD_STATUS[h.status] }}。{% if h.status == 'processing' %}等待处理人反馈{% elif h.status == 'pending_assign' %}等待负责人指派{% elif h.status == 'pending_verify' %}等待负责人核实{% elif h.status == 'closed' %}隐患已关闭（{{ h.closed_at }}）{% endif %}</p>
-  <a class="btn ghost" href="{{ url_for('inspector_home') if user.role == 'inspector' else url_for('manager_home') }}">返回</a>
+  <a class="btn ghost" href="{{ back_url }}">返回</a>
 </div>
 {% endif %}
 {% endblock %}

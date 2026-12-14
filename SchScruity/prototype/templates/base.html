@@ -19,10 +19,12 @@
       <a href="{{ url_for('reports') }}">周报</a>
       <a href="{{ url_for('admin_rules') }}">规则</a>
       <a href="{{ url_for('admin_users') }}">用户</a>
+      <a href="{{ url_for('admin_staff') }}">员工</a>
     {% elif user.role == 'manager' %}
       <a href="{{ url_for('manager_home') }}">工作台</a>
       <a href="{{ url_for('plans_list') }}">计划</a>
       <a href="{{ url_for('stats') }}">统计</a>
+      <a href="{{ url_for('manager_staff') }}">员工</a>
     {% else %}
       <a href="{{ url_for('inspector_home') }}">我的任务</a>
     {% endif %}
@@ -37,5 +39,46 @@
   {% endwith %}
   {% block content %}{% endblock %}
 </main>
+{% if user %}
+<script>
+(function () {
+  var autoPaths = ['/admin', '/manager', '/inspector', '/stats'];
+  var path = window.location.pathname;
+  var auto = autoPaths.indexOf(path) >= 0;
+  var initial = null;
+  var banner = null;
+
+  function showBanner() {
+    if (banner) return;
+    banner = document.createElement('div');
+    banner.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:9999;background:#0b3d6b;color:#fff;padding:12px 16px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.2);font-size:13px;cursor:pointer';
+    banner.textContent = '数据有更新，点击刷新';
+    banner.onclick = function () { window.location.reload(); };
+    document.body.appendChild(banner);
+  }
+
+  function poll() {
+    fetch('/api/version', {headers: {'Accept': 'application/json'}, cache: 'no-store'})
+      .then(function (r) {
+        if (r.redirected) { window.location.href = r.url; throw new Error('redirect'); }
+        return r.json();
+      })
+      .then(function (d) {
+        if (!d || !d.version) return;
+        if (initial === null) { initial = d.version; return; }
+        if (d.version !== initial) {
+          var el = document.activeElement;
+          var editing = el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT');
+          if (auto && !editing) { window.location.reload(); }
+          else { showBanner(); }
+          initial = d.version;
+        }
+      })
+      .catch(function () {});
+  }
+  setTimeout(function () { poll(); setInterval(poll, 15000); }, 2000);
+})();
+</script>
+{% endif %}
 </body>
 </html>

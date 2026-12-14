@@ -13,9 +13,9 @@
 </div>
 
 <div class="grid cols-3">
-  <div class="kpi"><div class="num">{{ tasks|selectattr('status','equalto','pending')|list|length }}</div><div class="label">待执行</div></div>
+  <div class="kpi"><div class="num">{{ tasks|selectattr('status','in',['pending','overdue'])|list|length }}</div><div class="label">待执行 / 未完成</div></div>
   <div class="kpi"><div class="num">{{ tasks|selectattr('status','in',['submitted','need_supplement'])|list|length }}</div><div class="label">审核中 / 待补充</div></div>
-  <div class="kpi"><div class="num">{{ tasks|selectattr('status','equalto','approved')|list|length }}</div><div class="label">已通过</div></div>
+  <div class="kpi"><div class="num">{{ approved }} / {{ unapproved }}</div><div class="label">已通过 / 未通过</div></div>
 </div>
 
 <h2>巡检任务</h2>
@@ -43,7 +43,7 @@
 {% for h in hazards %}
 <div class="card">
   <div class="section-title">
-    <h3>{{ h.point_name }}</h3>
+    <h3>{{ h.hazard_no }} · {{ h.point_name }}</h3>
     <span class="badge {{ h.status }}">{{ HAZARD_STATUS[h.status] }}</span>
   </div>
   <div class="meta">

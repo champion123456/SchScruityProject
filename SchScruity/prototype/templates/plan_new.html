@@ -40,8 +40,14 @@
       </select>
     </label>
     <label class="field"><span>时间窗</span>
-      <input type="text" name="window" value="{{ selected.window if selected else '08:30-11:30' }}">
-      <div class="muted small" style="margin-top:4px">格式 HH:MM-HH:MM，如 08:30-11:30。</div>
+      <select name="window">
+        {% set current_window = selected.window if selected else '08:30-11:30' %}
+        {% set std = ['06:00-08:00','08:00-10:00','08:30-11:30','10:00-12:00','12:00-14:00','14:00-16:00','16:00-18:00','18:00-20:00','20:00-22:00'] %}
+        {% if current_window not in std %}<option value="{{ current_window }}" selected>{{ current_window }}</option>{% endif %}
+        {% for w in std %}
+        <option value="{{ w }}" {% if current_window == w %}selected{% endif %}>{{ w }}</option>
+        {% endfor %}
+      </select>
     </label>
     <label class="field"><span>活动标识（重大活动填写）</span>
       <input type="text" name="activity" placeholder="例如：校运动会保障">

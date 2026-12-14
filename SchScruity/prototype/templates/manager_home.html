@@ -50,6 +50,20 @@
 </div>
 
 <div class="card">
+  <h3>逾期未完成任务</h3>
+  {% if overdue_tasks %}
+  <table>
+    <tr><th>日期</th><th>计划</th><th>点位</th><th>执行人</th><th>时间窗</th></tr>
+    {% for t in overdue_tasks %}
+    <tr><td>{{ t.plan_date }}</td><td>{{ t.plan_name }}</td><td>{{ t.point_name }}</td><td>{{ t.assignee_name }}</td><td>{{ t.window }}</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="muted">没有逾期未完成任务。</p>
+  {% endif %}
+</div>
+
+<div class="card">
   <h3>隐患处置</h3>
   {% if overdue_count %}
   <p class="hint">当前有 {{ overdue_count }} 项隐患已超过办理时限，请优先督办。</p>
@@ -59,7 +73,7 @@
     <tr><th>编号</th><th>点位</th><th>等级</th><th>状态</th><th>时限</th><th>处理人</th><th></th></tr>
     {% for h in hazards %}
     <tr>
-      <td>HZ{{ '%04d' % h.id }}</td>
+      <td>{{ h.hazard_no }}</td>
       <td>{{ h.point_name }}</td>
       <td><span class="badge {{ h.level }}">{{ LEVEL[h.level] }}</span></td>
       <td><span class="badge {{ h.status }}">{{ HAZARD_STATUS[h.status] }}</span></td>
