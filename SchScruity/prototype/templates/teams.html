@@ -2,6 +2,7 @@
 {% block title %}队伍管理 - 校园安全智能巡检{% endblock %}
 {% block content %}
 <div class="section-title"><h1>队伍管理</h1><a class="btn ghost small" href="{{ url_for('admin_base') }}">返回基础数据</a></div>
+{% if not editing %}
 <div class="card">
   <table>
     <tr><th>编码</th><th>名称</th><th>责任范围</th><th>状态</th><th></th></tr>
@@ -19,6 +20,7 @@
     {% endfor %}
   </table>
 </div>
+{% endif %}
 <form method="post" class="card">
   <h3>{{ '编辑队伍' if editing else '新增队伍' }}</h3>
   {% if editing %}<input type="hidden" name="id" value="{{ editing.id }}">{% endif %}

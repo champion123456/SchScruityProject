@@ -5,6 +5,14 @@
   <h1>巡检计划</h1>
   <a class="btn" href="{{ url_for('plan_new') }}">新建计划</a>
 </div>
+<form method="get" class="card">
+  <div class="grid cols-4">
+    <label class="field"><span>计划名称</span><input type="text" name="q" value="{{ search }}" placeholder="按计划名称搜索"></label>
+    <label class="field"><span>开始日期</span><input type="date" name="start" value="{{ start }}"></label>
+    <label class="field"><span>结束日期</span><input type="date" name="end" value="{{ end }}"></label>
+    <div class="field"><span>&nbsp;</span><button class="btn" type="submit">搜索</button></div>
+  </div>
+</form>
 <div class="card">
   <table>
     <tr>
@@ -28,14 +36,17 @@
         {% endif %}
       </td>
       <td class="right">
+        <a class="btn small ghost" href="{{ url_for('plan_detail', plan_id=p.id) }}">详情</a>
         {% if p.status == 'draft' %}
+        <a class="btn small ghost" href="{{ url_for('plan_edit', plan_id=p.id) }}">编辑</a>
         <form method="post" action="{{ url_for('plan_publish', plan_id=p.id) }}" style="margin:0">
           <button class="btn small" type="submit">发布</button>
         </form>
+        <form method="post" action="{{ url_for('plan_delete', plan_id=p.id) }}" style="margin:0" onsubmit="return confirm('确定删除这个草稿计划？');">
+          <button class="btn small danger" type="submit">删除</button>
+        </form>
         {% elif p.status == 'published' %}
         <a class="btn small danger" href="{{ url_for('plan_cancel', plan_id=p.id) }}">取消</a>
-        {% else %}
-          <span class="small muted">—</span>
         {% endif %}
       </td>
     </tr>

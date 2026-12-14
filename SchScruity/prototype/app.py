@@ -1,4 +1,5 @@
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -50,13 +51,21 @@ if os.environ.get("COOKIE_SECURE") == "1":
     app.config["SESSION_COOKIE_SECURE"] = True
 
 DEFAULT_PASSWORD = os.environ.get("DEFAULT_PASSWORD", "Campus@123")
-DUMMY_HASH = generate_password_hash("not-a-real-password")
+PASSWORD_METHOD = os.environ.get("PASSWORD_HASH_METHOD", "scrypt")
+SESSION_TTL_HOURS = int(os.environ.get("SESSION_TTL_HOURS", "12"))
+
+
+def hash_password(password):
+    return generate_password_hash(password, method=PASSWORD_METHOD)
+
+
+DUMMY_HASH = hash_password("not-a-real-password")
 LOGIN_ATTEMPTS = {}
 LOGIN_LOCK = threading.Lock()
 LOGIN_WINDOW = 300
 LOGIN_MAX_FAILS = 5
 
-TASK_STATUS = {"pending": "待执行", "submitted": "待审核",
+TASK_STATUS = {"pending": "待执行", "overdue": "未完成", "submitted": "待审核",
                "need_supplement": "需补充", "approved": "已通过", "cancelled": "已取消"}
 HAZARD_STATUS = {"pending_assign": "待指派", "processing": "处理中",
                  "pending_verify": "待核实", "closed": "已关闭"}
@@ -102,6 +111,26 @@ def is_overdue(h):
     return h["due_at"] < datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
 
 
+LAST_OVERDUE_CHECK = 0.0
+
+
+def mark_overdue_tasks():
+    now = datetime.datetime.now()
+    today = now.strftime("%Y-%m-%d")
+    rows = q("SELECT t.id, t.window, p.plan_date FROM tasks t "
+             "JOIN plans p ON t.plan_id=p.id "
+             "WHERE t.status='pending' AND p.status='published' AND p.plan_date<=?",
+             (today,))
+    for r in rows:
+        over = r["plan_date"] < today
+        if r["plan_date"] == today:
+            win = parse_window(r["window"])
+            if win and now.hour * 60 + now.minute > win[1]:
+                over = True
+        if over:
+            run("UPDATE tasks SET status='overdue' WHERE id=? AND status='pending'", (r["id"],))
+
+
 def windows_overlap(a, b):
     x, y = parse_window(a), parse_window(b)
     if not x or not y:
@@ -134,6 +163,13 @@ def close_db(_exc):
 def security_guard():
     if request.endpoint == "static":
         return None
+    global LAST_OVERDUE_CHECK
+    if time.time() - LAST_OVERDUE_CHECK > 60:
+        LAST_OVERDUE_CHECK = time.time()
+        try:
+            mark_overdue_tasks()
+        except sqlite3.DatabaseError:
+            pass
     if request.method == "POST":
         host = request.host
         origin = request.headers.get("Origin")
@@ -240,11 +276,18 @@ CREATE TABLE IF NOT EXISTS notifications (
     to_user INTEGER, type TEXT, title TEXT, body TEXT,
     biz_type TEXT, biz_id INTEGER, created_at TEXT, read INTEGER DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id INTEGER,
+    created_at TEXT,
+    expires_at TEXT,
+    last_seen TEXT
+);
 
 CREATE TABLE IF NOT EXISTS hazards (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     record_id INTEGER, reporter_id INTEGER, point_id INTEGER, description TEXT,
-    level TEXT, status TEXT DEFAULT 'pending_assign',
+    hazard_no TEXT, level TEXT, status TEXT DEFAULT 'pending_assign',
     assignee_id INTEGER, assign_note TEXT, due_at TEXT,
     feedback TEXT, feedback_photo TEXT, feedback_at TEXT,
     verify_result TEXT, close_result TEXT, closed_at TEXT, created_at TEXT,
@@ -264,12 +307,33 @@ def migrate_schema(db):
         db.execute("ALTER TABLE records ADD COLUMN rule_result TEXT")
     hz_cols = {row[1] for row in db.execute("PRAGMA table_info(hazards)").fetchall()}
     for col, typ in (("reporter_id", "INTEGER"), ("report_photo", "TEXT"),
-                     ("transfers", "TEXT"), ("related_ids", "TEXT")):
+                     ("transfers", "TEXT"), ("related_ids", "TEXT"),
+                     ("hazard_no", "TEXT")):
         if col not in hz_cols:
             db.execute(f"ALTER TABLE hazards ADD COLUMN {col} {typ}")
+    rows = db.execute("SELECT id, created_at FROM hazards "
+                      "WHERE hazard_no IS NULL OR hazard_no='' ORDER BY id").fetchall()
+    daily = {}
+    for hid, created in rows:
+        day = (created or now_str())[:10].replace("-", "")
+        daily[day] = daily.get(day, 0) + 1
+        db.execute("UPDATE hazards SET hazard_no=? WHERE id=?",
+                   (day + f"{daily[day]:03d}", hid))
+    try:
+        db.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_hazards_no ON hazards(hazard_no)")
+    except sqlite3.DatabaseError:
+        pass
     plan_cols = {row[1] for row in db.execute("PRAGMA table_info(plans)").fetchall()}
     if "cancel_reason" not in plan_cols:
         db.execute("ALTER TABLE plans ADD COLUMN cancel_reason TEXT")
+    db.execute("""CREATE TABLE IF NOT EXISTS sessions (
+        token_hash TEXT PRIMARY KEY,
+        user_id INTEGER,
+        created_at TEXT,
+        expires_at TEXT,
+        last_seen TEXT
+    )""")
+    db.execute("DELETE FROM sessions WHERE expires_at < ?", (now_str(),))
     db.execute("""CREATE TABLE IF NOT EXISTS plan_templates (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT, ptype TEXT, team_id INTEGER, assignee_id INTEGER,
@@ -301,7 +365,7 @@ def migrate_schema(db):
     db.execute("UPDATE users SET must_change_password=0")
     missing = db.execute("SELECT id FROM users WHERE password_hash IS NULL OR password_hash=''").fetchall()
     if missing:
-        hashed = generate_password_hash(DEFAULT_PASSWORD)
+        hashed = hash_password(DEFAULT_PASSWORD)
         db.execute("UPDATE users SET password_hash=? WHERE password_hash IS NULL OR password_hash=''", (hashed,))
     try:
         db.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_users_username ON users(username)")
@@ -356,7 +420,7 @@ def seed():
     for username, name, role, team_id, post in users:
         run("INSERT INTO users(username,name,role,team_id,post,password_hash,must_change_password) "
             "VALUES(?,?,?,?,?,?,0)",
-            (username, name, role, team_id, post, generate_password_hash(DEFAULT_PASSWORD)))
+            (username, name, role, team_id, post, hash_password(DEFAULT_PASSWORD)))
 
     points = [
         ("P001", "教学楼A-1F消防通道", "教学区", "教学楼", "A栋一层东侧通道", 1),
@@ -403,13 +467,40 @@ def seed():
 # ---------------------------------------------------------------------------
 # 登录与上下文
 # ---------------------------------------------------------------------------
+def token_hash(token):
+    return hashlib.sha256((token or "").encode("utf-8")).hexdigest()
+
+
+def create_session(user_id):
+    token = secrets.token_urlsafe(32)
+    now = datetime.datetime.now()
+    expires = (now + datetime.timedelta(hours=SESSION_TTL_HOURS)).strftime("%Y-%m-%d %H:%M:%S")
+    run("INSERT INTO sessions(token_hash,user_id,created_at,expires_at,last_seen) "
+        "VALUES(?,?,?,?,?)",
+        (token_hash(token), user_id, now_str(), expires, now_str()))
+    return token
+
+
+def delete_user_sessions(user_id):
+    run("DELETE FROM sessions WHERE user_id=?", (user_id,))
+
+
 def current_user():
-    uid = session.get("uid")
-    if not uid:
+    token = session.get("st")
+    if not token:
         return None
-    return q1(
-        "SELECT u.*, t.name AS team_name FROM users u "
-        "LEFT JOIN teams t ON u.team_id=t.id WHERE u.id=?", (uid,))
+    row = q1("SELECT u.*, t.name AS team_name, s.expires_at, s.token_hash "
+             "FROM sessions s JOIN users u ON s.user_id=u.id "
+             "LEFT JOIN teams t ON u.team_id=t.id "
+             "WHERE s.token_hash=? AND u.active=1", (token_hash(token),))
+    if not row:
+        session.clear()
+        return None
+    if row["expires_at"] < now_str():
+        run("DELETE FROM sessions WHERE token_hash=?", (row["token_hash"],))
+        session.clear()
+        return None
+    return row
 
 
 @app.context_processor
@@ -482,7 +573,7 @@ def login():
             return redirect(url_for("login"))
         _login_ok(key)
         session.clear()
-        session["uid"] = u["id"]
+        session["st"] = create_session(u["id"])
         session.permanent = False
         return redirect(url_for("home"))
     if current_user():
@@ -492,6 +583,9 @@ def login():
 
 @app.route("/logout")
 def logout():
+    token = session.get("st")
+    if token:
+        run("DELETE FROM sessions WHERE token_hash=?", (token_hash(token),))
     session.clear()
     return redirect(url_for("login"))
 
@@ -514,9 +608,11 @@ def change_password():
             flash("新密码不能与当前密码相同")
         else:
             run("UPDATE users SET password_hash=?, must_change_password=0 WHERE id=?",
-                (generate_password_hash(new), u["id"]))
-            flash("密码已修改")
-            return redirect(url_for("home"))
+                (hash_password(new), u["id"]))
+            delete_user_sessions(u["id"])
+            session.clear()
+            flash("密码已修改，请重新登录")
+            return redirect(url_for("login"))
     return render_template("password.html", forced=False)
 
 
@@ -606,18 +702,22 @@ def can_manage_task(u, task):
 # ---------------------------------------------------------------------------
 # 管理端
 # ---------------------------------------------------------------------------
-def metrics(start, end):
+def metrics(start, end, team_id=None):
     tasks = q(
         "SELECT t.id, t.status FROM tasks t JOIN plans p ON t.plan_id=p.id "
-        "WHERE p.status='published' AND p.plan_date BETWEEN ? AND ?", (start, end))
+        "WHERE p.status='published' AND p.plan_date BETWEEN ? AND ? "
+        "AND (? IS NULL OR p.team_id=?)", (start, end, team_id, team_id))
     total = len(tasks)
     submitted = sum(1 for t in tasks if t["status"] in
                     ("submitted", "need_supplement", "approved"))
     approved = sum(1 for t in tasks if t["status"] == "approved")
-    hazards = q("SELECT * FROM hazards WHERE substr(created_at,1,10) BETWEEN ? AND ?",
-                (start, end))
-    closed = q("SELECT * FROM hazards WHERE closed_at IS NOT NULL "
-               "AND substr(closed_at,1,10) BETWEEN ? AND ?", (start, end))
+    hazards = q("SELECT h.* FROM hazards h JOIN points pt ON h.point_id=pt.id "
+                "WHERE substr(h.created_at,1,10) BETWEEN ? AND ? "
+                "AND (? IS NULL OR pt.team_id=?)", (start, end, team_id, team_id))
+    closed = q("SELECT h.* FROM hazards h JOIN points pt ON h.point_id=pt.id "
+               "WHERE h.closed_at IS NOT NULL "
+               "AND substr(h.closed_at,1,10) BETWEEN ? AND ? "
+               "AND (? IS NULL OR pt.team_id=?)", (start, end, team_id, team_id))
     return {
         "total": total,
         "submitted": submitted,
@@ -625,10 +725,20 @@ def metrics(start, end):
         "pending_review": sum(1 for t in tasks if t["status"] == "submitted"),
         "new_hazards": len(hazards),
         "closed_hazards": len(closed),
-        "open_hazards": q1("SELECT COUNT(*) c FROM hazards WHERE status!='closed'")["c"],
+        "open_hazards": q1("SELECT COUNT(*) c FROM hazards h JOIN points pt ON h.point_id=pt.id "
+                           "WHERE h.status!='closed' AND (? IS NULL OR pt.team_id=?)",
+                           (team_id, team_id))["c"],
         "submit_rate": round(submitted / total * 100, 1) if total else None,
         "pass_rate": round(approved / total * 100, 1) if total else None,
     }
+
+
+def next_hazard_no():
+    prefix = today_str().replace("-", "")
+    row = q1("SELECT hazard_no FROM hazards WHERE hazard_no LIKE ? "
+             "ORDER BY hazard_no DESC LIMIT 1", (prefix + "%",))
+    seq = int(row["hazard_no"][-3:]) + 1 if row and row["hazard_no"] else 1
+    return prefix + f"{seq:03d}"
 
 
 def match_rule(text):
@@ -739,18 +849,31 @@ def admin_dashboard():
 @login_required("admin", "manager")
 def plans_list():
     u = current_user()
-    if u["role"] == "admin":
-        plans = q("SELECT p.*, tm.name AS team_name, "
-                  "(SELECT COUNT(*) FROM tasks t WHERE t.plan_id=p.id) task_count "
-                  "FROM plans p LEFT JOIN teams tm ON p.team_id=tm.id "
-                  "ORDER BY p.plan_date DESC, p.id DESC")
-    else:
-        plans = q("SELECT p.*, tm.name AS team_name, "
-                  "(SELECT COUNT(*) FROM tasks t WHERE t.plan_id=p.id) task_count "
-                  "FROM plans p LEFT JOIN teams tm ON p.team_id=tm.id "
-                  "WHERE p.team_id=? ORDER BY p.plan_date DESC, p.id DESC",
-                  (u["team_id"],))
-    return render_template("plans.html", plans=plans)
+    search = request.args.get("q", "").strip()
+    start = request.args.get("start", "").strip()
+    end = request.args.get("end", "").strip()
+    where = []
+    params = []
+    if u["role"] != "admin":
+        where.append("p.team_id=?")
+        params.append(u["team_id"])
+    if search:
+        where.append("p.name LIKE ?")
+        params.append("%" + search + "%")
+    if start:
+        where.append("p.plan_date >= ?")
+        params.append(start)
+    if end:
+        where.append("p.plan_date <= ?")
+        params.append(end)
+    sql = ("SELECT p.*, tm.name AS team_name, "
+           "(SELECT COUNT(*) FROM tasks t WHERE t.plan_id=p.id) task_count "
+           "FROM plans p LEFT JOIN teams tm ON p.team_id=tm.id ")
+    if where:
+        sql += "WHERE " + " AND ".join(where) + " "
+    sql += "ORDER BY p.plan_date DESC, p.id DESC"
+    plans = q(sql, tuple(params))
+    return render_template("plans.html", plans=plans, search=search, start=start, end=end)
 
 
 @app.route("/admin/plan/new", methods=["GET", "POST"])
@@ -873,6 +996,113 @@ def plan_cancel(plan_id):
     return redirect(url_for("plans_list"))
 
 
+@app.route("/admin/plan/<int:plan_id>")
+@login_required("admin", "manager")
+def plan_detail(plan_id):
+    u = current_user()
+    plan = q1("SELECT p.*, tm.name AS team_name FROM plans p "
+              "LEFT JOIN teams tm ON p.team_id=tm.id WHERE p.id=?", (plan_id,))
+    if not plan:
+        abort(404)
+    if u["role"] == "manager" and plan["team_id"] != u["team_id"]:
+        abort(403)
+    tasks = q("SELECT t.*, pt.name AS point_name, pt.code AS point_code, "
+              "u.name AS assignee_name, "
+              "(SELECT COUNT(*) FROM records r WHERE r.task_id=t.id) record_count, "
+              "(SELECT COUNT(*) FROM hazards h JOIN records r ON h.record_id=r.id "
+              " WHERE r.task_id=t.id) hazard_count "
+              "FROM tasks t JOIN points pt ON t.point_id=pt.id "
+              "LEFT JOIN users u ON t.assignee_id=u.id "
+              "WHERE t.plan_id=? ORDER BY t.seq", (plan_id,))
+    return render_template("plan_detail.html", plan=plan, tasks=tasks)
+
+
+@app.route("/admin/plan/<int:plan_id>/edit", methods=["GET", "POST"])
+@login_required("admin", "manager")
+def plan_edit(plan_id):
+    u = current_user()
+    plan = q1("SELECT * FROM plans WHERE id=?", (plan_id,))
+    if not plan:
+        abort(404)
+    if u["role"] == "manager" and plan["team_id"] != u["team_id"]:
+        abort(403)
+    if plan["status"] != "draft":
+        flash("只有草稿计划可以编辑")
+        return redirect(url_for("plan_detail", plan_id=plan_id))
+    if u["role"] == "admin":
+        teams = q("SELECT * FROM teams WHERE active=1 ORDER BY code")
+        points = q("SELECT * FROM points WHERE active=1 ORDER BY team_id, code")
+        people = q("SELECT * FROM users WHERE role IN ('inspector','manager') AND active=1 ORDER BY team_id, id")
+    else:
+        teams = q("SELECT * FROM teams WHERE id=? AND active=1", (u["team_id"],))
+        points = q("SELECT * FROM points WHERE active=1 AND team_id=? ORDER BY code", (u["team_id"],))
+        people = q("SELECT * FROM users WHERE role IN ('inspector','manager') AND active=1 AND team_id=? ORDER BY id", (u["team_id"],))
+    if request.method == "POST":
+        name = request.form.get("name", "").strip()
+        plan_date = request.form.get("plan_date") or today_str()
+        ptype = request.form.get("ptype", "daily")
+        team_id = request.form.get("team_id", type=int)
+        assignee_id = request.form.get("assignee_id", type=int)
+        point_ids = request.form.getlist("point_ids", type=int)
+        window = request.form.get("window", "08:30-11:30").strip()
+        activity = request.form.get("activity", "").strip() or None
+        if not name or not team_id or not assignee_id or not point_ids or not parse_window(window):
+            flash("请完整填写计划信息")
+            return redirect(url_for("plan_edit", plan_id=plan_id))
+        assignee = q1("SELECT * FROM users WHERE id=? AND active=1", (assignee_id,))
+        if not assignee or (assignee["team_id"] != team_id and assignee["role"] != "admin"):
+            flash("执行人不属于所选队伍")
+            return redirect(url_for("plan_edit", plan_id=plan_id))
+        rows = q("SELECT t.window, pt.name AS point_name FROM tasks t "
+                 "JOIN plans p ON t.plan_id=p.id JOIN points pt ON t.point_id=pt.id "
+                 "WHERE p.plan_date=? AND t.assignee_id=? AND p.status!='cancelled' "
+                 "AND t.status!='cancelled' AND p.id!=?", (plan_date, assignee_id, plan_id))
+        conflicts = [r for r in rows if windows_overlap(r["window"], window)]
+        if conflicts:
+            flash("执行人在该时间窗已有任务，请调整")
+            return redirect(url_for("plan_edit", plan_id=plan_id))
+        db = get_db()
+        try:
+            db.execute("UPDATE plans SET name=?, plan_date=?, ptype=?, team_id=?, activity=? WHERE id=?",
+                       (name, plan_date, ptype, team_id, activity, plan_id))
+            db.execute("DELETE FROM tasks WHERE plan_id=?", (plan_id,))
+            for idx, pid in enumerate(point_ids, 1):
+                pt = q1("SELECT * FROM points WHERE id=?", (pid,))
+                checklist = "；".join(x["name"] for x in q("SELECT name FROM check_items WHERE ptype=?", (pt["ptype"],))) or "现场检查"
+                db.execute("INSERT INTO tasks(plan_id,point_id,assignee_id,seq,window,status,checklist) "
+                           "VALUES(?,?,?,?,?,?,?)", (plan_id, pid, assignee_id, idx, window, "pending", checklist))
+            db.commit()
+        except sqlite3.DatabaseError:
+            db.rollback()
+            flash("保存失败，请重试")
+            return redirect(url_for("plan_edit", plan_id=plan_id))
+        flash("计划已更新")
+        return redirect(url_for("plans_list"))
+    existing_ids = [r["point_id"] for r in q("SELECT point_id FROM tasks WHERE plan_id=?", (plan_id,))]
+    return render_template("plan_edit.html", plan=plan, teams=teams, points=points,
+                           people=people, point_ids=existing_ids)
+
+
+@app.route("/admin/plan/<int:plan_id>/delete", methods=["POST"])
+@login_required("admin", "manager")
+def plan_delete(plan_id):
+    u = current_user()
+    plan = q1("SELECT * FROM plans WHERE id=?", (plan_id,))
+    if not plan:
+        abort(404)
+    if u["role"] == "manager" and plan["team_id"] != u["team_id"]:
+        abort(403)
+    if plan["status"] != "draft":
+        flash("只有草稿计划可以删除")
+        return redirect(url_for("plan_detail", plan_id=plan_id))
+    db = get_db()
+    db.execute("DELETE FROM tasks WHERE plan_id=?", (plan_id,))
+    db.execute("DELETE FROM plans WHERE id=?", (plan_id,))
+    db.commit()
+    flash("草稿计划已删除")
+    return redirect(url_for("plans_list"))
+
+
 @app.route("/admin/plan/<int:plan_id>/publish", methods=["POST"])
 @login_required("admin", "manager")
 def plan_publish(plan_id):
@@ -924,9 +1154,16 @@ def manager_home():
         "WHERE pt.team_id=? ORDER BY "
         "CASE h.status WHEN 'pending_assign' THEN 0 WHEN 'pending_verify' THEN 1 "
         "WHEN 'processing' THEN 2 ELSE 3 END, h.id DESC", (u["team_id"],))
+    overdue_tasks = q(
+        "SELECT t.id, t.window, t.status, pt.name AS point_name, "
+        "u.name AS assignee_name, p.name AS plan_name, p.plan_date "
+        "FROM tasks t JOIN plans p ON t.plan_id=p.id "
+        "JOIN points pt ON t.point_id=pt.id LEFT JOIN users u ON t.assignee_id=u.id "
+        "WHERE p.team_id=? AND p.status='published' AND t.status='overdue' "
+        "ORDER BY p.plan_date DESC, t.seq", (u["team_id"],))
     open_hazards = [h for h in hazards if h["status"] != "closed"]
     overdue_count = sum(1 for h in open_hazards if is_overdue(h))
-    return render_template("manager_home.html", review_tasks=review_tasks,
+    return render_template("manager_home.html", overdue_tasks=overdue_tasks, review_tasks=review_tasks,
                            need_fix=need_fix, hazards=open_hazards,
                            overdue_count=overdue_count)
 
@@ -1016,7 +1253,9 @@ def inspector_home():
         "SELECT h.*, pt.name AS point_name FROM hazards h "
         "JOIN points pt ON h.point_id=pt.id WHERE h.assignee_id=? "
         "AND h.status IN ('processing','pending_verify') ORDER BY h.id DESC", (u["id"],))
-    return render_template("inspector_home.html", tasks=tasks, hazards=hazards)
+    approved = sum(1 for t in tasks if t["status"] == "approved")
+    return render_template("inspector_home.html", tasks=tasks, hazards=hazards,
+                           approved=approved, unapproved=len(tasks) - approved)
 
 
 @app.route("/inspector/hazard/new", methods=["GET", "POST"])
@@ -1046,13 +1285,14 @@ def hazard_report():
             hours=LEVEL_HOURS.get(level, 24))).strftime("%Y-%m-%d %H:%M")
         prev = q("SELECT id FROM hazards WHERE point_id=? ORDER BY id DESC LIMIT 3", (point_id,))
         related = ",".join(str(r["id"]) for r in prev)
-        hazard_id = run("INSERT INTO hazards(record_id,reporter_id,point_id,description,level,status,"
+        hno = next_hazard_no()
+        hazard_id = run("INSERT INTO hazards(hazard_no,record_id,reporter_id,point_id,description,level,status,"
                         "due_at,created_at,report_photo,transfers,related_ids) "
-                        "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                        (None, u["id"], point_id, description, level, "pending_assign",
+                        "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                        (hno, None, u["id"], point_id, description, level, "pending_assign",
                          due, now_str(), photo, "[]", related))
         notify(managers_of_team(point["team_id"]), "hazard",
-               "独立隐患上报：HZ%04d" % hazard_id,
+               "独立隐患上报：%s" % hno,
                "%s：%s" % (point["name"], description), "hazard", hazard_id)
         flash("隐患已上报，等待负责人指派")
         return redirect(url_for("inspector_home"))
@@ -1114,9 +1354,9 @@ def task_form(task_id):
                 prev = db.execute("SELECT id FROM hazards WHERE point_id=? ORDER BY id DESC LIMIT 3",
                                   (task["point_id"],)).fetchall()
                 related = ",".join(str(r[0]) for r in prev)
-                db.execute("INSERT INTO hazards(record_id,point_id,description,level,status,"
-                           "due_at,created_at,transfers,related_ids) VALUES(?,?,?,?,?,?,?,?,?)",
-                           (record_id, task["point_id"], description, level,
+                db.execute("INSERT INTO hazards(hazard_no,record_id,point_id,description,level,status,"
+                           "due_at,created_at,transfers,related_ids) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                           (next_hazard_no(), record_id, task["point_id"], description, level,
                             "pending_assign", due, now_str(), "[]", related))
             db.commit()
         except sqlite3.IntegrityError:
@@ -1172,7 +1412,7 @@ def hazard_detail(hazard_id):
             if cur.rowcount == 0:
                 flash("该隐患已被其他负责人处理，请刷新后查看")
             else:
-                notify([assignee_id], "hazard", "隐患指派：HZ%04d" % hazard_id,
+                notify([assignee_id], "hazard", "隐患指派：%s" % h["hazard_no"],
                        "%s：%s（时限 %s）" % (h["point_name"], h["description"], due),
                        "hazard", hazard_id)
                 flash("已指派，处理人可在移动端反馈")
@@ -1203,7 +1443,7 @@ def hazard_detail(hazard_id):
             if cur.rowcount == 0:
                 flash("该隐患状态已变化，请刷新后查看")
             else:
-                notify([to_id], "hazard", "隐患转派：HZ%04d" % hazard_id,
+                notify([to_id], "hazard", "隐患转派：%s" % h["hazard_no"],
                        "%s：%s" % (h["point_name"], reason), "hazard", hazard_id)
                 flash("已转派给 %s" % target["name"])
         elif action == "feedback":
@@ -1223,7 +1463,7 @@ def hazard_detail(hazard_id):
             if cur.rowcount == 0:
                 flash("该隐患状态已变化，请刷新后查看")
             else:
-                notify(managers_of_team(h["team_id"]), "hazard", "隐患待核实：HZ%04d" % hazard_id,
+                notify(managers_of_team(h["team_id"]), "hazard", "隐患待核实：%s" % h["hazard_no"],
                        "%s 已提交处理反馈，请核实" % h["point_name"], "hazard", hazard_id)
                 flash("处理反馈已提交，等待负责人核实")
         elif action == "verify" and u["role"] in ("admin", "manager"):
@@ -1247,10 +1487,13 @@ def hazard_detail(hazard_id):
             else:
                 notify([h["assignee_id"]], "hazard",
                        "隐患已关闭" if close else "隐患退回继续整改",
-                       "HZ%04d %s" % (hazard_id, h["point_name"]), "hazard", hazard_id)
+                       "%s %s" % (h["hazard_no"], h["point_name"]), "hazard", hazard_id)
                 flash("核实通过，隐患已关闭" if close else "已退回处理人继续整改")
-        return redirect(url_for("manager_home" if u["role"] != "inspector"
-                                else "inspector_home"))
+        if u["role"] == "admin":
+            return redirect(url_for("admin_dashboard"))
+        if u["role"] == "manager":
+            return redirect(url_for("manager_home"))
+        return redirect(url_for("inspector_home"))
 
     # 同队伍处理人
     candidates = q("SELECT * FROM users WHERE active=1 AND team_id=? "
@@ -1261,16 +1504,22 @@ def hazard_detail(hazard_id):
     related = []
     if related_ids:
         marks = ",".join("?" for _ in related_ids)
-        related = q("SELECT id, description, status, level, created_at FROM hazards "
+        related = q("SELECT id, hazard_no, description, status, level, created_at FROM hazards "
                     "WHERE id IN (%s) ORDER BY id DESC" % marks, tuple(related_ids))
     try:
         transfers = json.loads(h["transfers"] or "[]")
     except (ValueError, TypeError):
         transfers = []
+    if u["role"] == "admin":
+        back_url = url_for("admin_dashboard")
+    elif u["role"] == "manager":
+        back_url = url_for("manager_home")
+    else:
+        back_url = url_for("inspector_home")
     return render_template("hazard_detail.html", h=h, candidates=candidates,
                            transfer_candidates=transfer_candidates,
                            related=related, transfers=transfers,
-                           overdue=is_overdue(h))
+                           overdue=is_overdue(h), back_url=back_url)
 
 
 # ---------------------------------------------------------------------------
@@ -1312,7 +1561,7 @@ def admin_user_create():
     run("INSERT INTO users(username,name,role,team_id,post,password_hash,must_change_password) "
         "VALUES(?,?,?,?,?,?,0)",
         (username, name, role, team_id if role != "admin" else None, post,
-         generate_password_hash(DEFAULT_PASSWORD)))
+         hash_password(DEFAULT_PASSWORD)))
     flash("用户已创建，初始密码为 %s" % DEFAULT_PASSWORD)
     return redirect(url_for("admin_users"))
 
@@ -1328,8 +1577,9 @@ def admin_user_reset(user_id):
         flash("新密码至少 8 位")
         return redirect(url_for("admin_users"))
     run("UPDATE users SET password_hash=?, must_change_password=0 WHERE id=?",
-        (generate_password_hash(password), user_id))
-    flash("已重置 %s 的密码" % user["username"])
+        (hash_password(password), user_id))
+    delete_user_sessions(user_id)
+    flash("已重置 %s 的密码，该用户需要重新登录" % user["username"])
     return redirect(url_for("admin_users"))
 
 
@@ -1342,7 +1592,10 @@ def admin_user_toggle(user_id):
     if user_id == current_user()["id"]:
         flash("不能停用当前登录账号")
         return redirect(url_for("admin_users"))
-    run("UPDATE users SET active=? WHERE id=?", (0 if user["active"] else 1, user_id))
+    new_active = 0 if user["active"] else 1
+    run("UPDATE users SET active=? WHERE id=?", (new_active, user_id))
+    if not new_active:
+        delete_user_sessions(user_id)
     flash("已%s用户 %s" % ("停用" if user["active"] else "启用", user["username"]))
     return redirect(url_for("admin_users"))
 
@@ -1424,7 +1677,10 @@ def admin_points():
     points = q("SELECT p.*, t.name team_name FROM points p LEFT JOIN teams t ON p.team_id=t.id ORDER BY p.code")
     teams = q("SELECT * FROM teams ORDER BY code")
     editing = q1("SELECT * FROM points WHERE id=?", (request.args.get("edit", type=int),)) if request.args.get("edit") else None
-    return render_template("points.html", points=points, teams=teams, editing=editing)
+    ptypes = [r["ptype"] for r in q("SELECT ptype FROM check_items UNION SELECT ptype FROM points ORDER BY ptype") if r["ptype"]]
+    if editing and editing["ptype"] not in ptypes:
+        ptypes.append(editing["ptype"])
+    return render_template("points.html", points=points, teams=teams, editing=editing, ptypes=ptypes)
 
 
 @app.route("/admin/points/<int:point_id>/toggle", methods=["POST"])
@@ -1618,13 +1874,104 @@ def stats():
                    "LEFT JOIN hazards h ON h.point_id=pt.id "
                    "WHERE pt.team_id=? GROUP BY pt.id ORDER BY c DESC, pt.code",
                    (u["team_id"],))
-    by_team = q(
-        "SELECT tm.name, COUNT(h.id) c FROM hazards h "
-        "JOIN points pt ON h.point_id=pt.id JOIN teams tm ON pt.team_id=tm.id "
-        "GROUP BY tm.id")
-    return render_template("stats.html", today_m=metrics(today, today),
-                           week_m=metrics(week_start, today), week_start=week_start,
+    if u["role"] == "manager":
+        by_team = q(
+            "SELECT tm.name, COUNT(h.id) c FROM hazards h "
+            "JOIN points pt ON h.point_id=pt.id JOIN teams tm ON pt.team_id=tm.id "
+            "WHERE tm.id=? GROUP BY tm.id", (u["team_id"],))
+        today_m = metrics(today, today, u["team_id"])
+        week_m = metrics(week_start, today, u["team_id"])
+    else:
+        by_team = q(
+            "SELECT tm.name, COUNT(h.id) c FROM hazards h "
+            "JOIN points pt ON h.point_id=pt.id JOIN teams tm ON pt.team_id=tm.id "
+            "GROUP BY tm.id")
+        today_m = metrics(today, today)
+        week_m = metrics(week_start, today)
+    return render_template("stats.html", today_m=today_m,
+                           week_m=week_m, week_start=week_start,
                            points=points, by_team=by_team)
+
+
+def duty_state(tasks, now=None):
+    now = now or datetime.datetime.now()
+    minutes = now.hour * 60 + now.minute
+    for t in tasks:
+        if t["status"] in ("pending", "overdue", "submitted", "need_supplement"):
+            win = parse_window(t["window"])
+            if win and win[0] <= minutes <= win[1]:
+                return "执行中"
+    return "空闲"
+
+
+def staff_rows(users, today):
+    rows = []
+    for u in users:
+        tasks = q("SELECT t.*, p.plan_date FROM tasks t JOIN plans p ON t.plan_id=p.id "
+                  "WHERE t.assignee_id=? AND p.status='published' AND p.plan_date=? "
+                  "ORDER BY t.seq", (u["id"], today))
+        rows.append({"u": u, "state": duty_state(tasks), "today_tasks": tasks})
+    return rows
+
+
+@app.route("/admin/staff")
+@login_required("admin")
+def admin_staff():
+    users = q("SELECT u.*, t.name AS team_name FROM users u LEFT JOIN teams t ON u.team_id=t.id "
+              "WHERE u.role IN ('inspector','manager') ORDER BY t.code, u.id")
+    return render_template("staff.html", staff=staff_rows(users, today_str()), scope="全部人员")
+
+
+@app.route("/staff")
+@login_required("manager")
+def manager_staff():
+    u = current_user()
+    users = q("SELECT u.*, t.name AS team_name FROM users u LEFT JOIN teams t ON u.team_id=t.id "
+              "WHERE u.role IN ('inspector','manager') AND u.team_id=? ORDER BY u.id", (u["team_id"],))
+    return render_template("staff.html", staff=staff_rows(users, today_str()), scope="本队人员")
+
+
+@app.route("/staff/<int:user_id>")
+@login_required("admin", "manager")
+def staff_detail(user_id):
+    viewer = current_user()
+    u = q1("SELECT u.*, t.name AS team_name FROM users u LEFT JOIN teams t ON u.team_id=t.id "
+           "WHERE u.id=?", (user_id,))
+    if not u:
+        abort(404)
+    if viewer["role"] == "manager" and u["team_id"] != viewer["team_id"]:
+        abort(403)
+    tasks = q("SELECT t.*, p.name AS plan_name, p.plan_date, pt.name AS point_name "
+              "FROM tasks t JOIN plans p ON t.plan_id=p.id JOIN points pt ON t.point_id=pt.id "
+              "WHERE t.assignee_id=? AND p.status='published' ORDER BY p.plan_date DESC, t.seq DESC LIMIT 50",
+              (user_id,))
+    today_tasks = [t for t in tasks if t["plan_date"] == today_str()]
+    return render_template("staff_detail.html", u=u, tasks=tasks, today_tasks=today_tasks,
+                           state=duty_state(today_tasks))
+
+
+@app.route("/api/version")
+@login_required("admin", "manager", "inspector")
+def api_version():
+    u = current_user()
+    parts = []
+    for table, cols in (
+        ("users", "id,name,role,team_id,active"),
+        ("teams", "id,name,active"),
+        ("points", "id,name,team_id,active"),
+        ("plans", "id,status,plan_date,team_id"),
+        ("tasks", "id,status,assignee_id,plan_id"),
+        ("records", "id,status,task_id"),
+        ("hazards", "id,status,assignee_id,due_at"),
+    ):
+        rows = q(f"SELECT {cols} FROM {table} ORDER BY id")
+        parts.append(table + "|" + "|".join(
+            ",".join(str(row[c]) for c in cols.split(",")) for row in rows))
+    n = q1("SELECT COUNT(*) c, COALESCE(MAX(id),0) m, "
+           "COALESCE(SUM(CASE WHEN to_user=? AND read=0 THEN 1 ELSE 0 END),0) unread "
+           "FROM notifications", (u["id"],))
+    parts.append("notifications|%s,%s,%s" % (n["c"], n["m"], n["unread"]))
+    return {"version": hashlib.md5("".join(parts).encode("utf-8")).hexdigest()}
 
 
 @app.errorhandler(403)

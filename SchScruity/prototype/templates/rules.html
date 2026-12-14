@@ -3,6 +3,7 @@
 {% block content %}
 <div class="section-title"><h1>智能规则</h1></div>
 
+{% if not editing %}
 <div class="card">
   <table>
     <tr><th>类别</th><th>关键词</th><th>建议等级</th><th>处置提示</th><th>版本</th><th>状态</th><th></th></tr>
@@ -41,6 +42,7 @@
   <div class="hint" style="margin-top:12px">未命中任何规则。</div>
   {% endif %}
 </form>
+{% endif %}
 
 <form method="post" class="card">
   <h3>{{ '编辑规则' if editing else '新增规则' }}</h3>

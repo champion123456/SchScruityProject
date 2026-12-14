@@ -207,6 +207,7 @@ td .small, td .muted { white-space: normal; }
 .badge.major { background: var(--warn-bg); color: var(--warn); }
 .badge.urgent { background: var(--danger-bg); color: var(--danger); }
 .badge.cancelled { background: #f1f5f9; color: var(--muted); }
+.badge.overdue { background: #fdecea; color: #c0392b; }
 
 .btn {
   display: inline-block;

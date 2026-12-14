@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}员工状态 - 校园安全智能巡检{% endblock %}
+{% block content %}
+<h1>员工状态 · {{ scope }}</h1>
+<div class="card">
+  <table>
+    <tr><th>姓名</th><th>用户名</th><th>角色</th><th>队伍</th><th>账号</th><th>当前状态</th><th>今日任务</th><th></th></tr>
+    {% for row in staff %}
+    <tr>
+      <td>{{ row.u.name }}</td>
+      <td>{{ row.u.username }}</td>
+      <td>{{ ROLE[row.u.role] }}</td>
+      <td>{{ row.u.team_name or '—' }}</td>
+      <td>{% if row.u.active %}<span class="badge approved">启用</span>{% else %}<span class="badge pending">停用</span>{% endif %}</td>
+      <td>{% if row.state == '执行中' %}<span class="badge submitted">执行中</span>{% else %}<span class="badge pending">空闲</span>{% endif %}</td>
+      <td>{{ row.today_tasks|length }}</td>
+      <td class="right"><a href="{{ url_for('staff_detail', user_id=row.u.id) }}">查看</a></td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+<p class="hint">当前状态根据今日任务时间窗计算：处于任务时间段且任务未完成为“执行中”，否则为“空闲”。</p>
+{% endblock %}

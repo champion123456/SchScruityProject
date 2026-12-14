@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}员工详情 - 校园安全智能巡检{% endblock %}
+{% block content %}
+<div class="section-title">
+  <h1>{{ u.name }} · 员工详情</h1>
+  <a class="btn ghost small" href="{{ url_for('admin_staff') if user.role == 'admin' else url_for('manager_staff') }}">返回</a>
+</div>
+<div class="card">
+  <div class="meta">
+    <span>用户名：{{ u.username }}</span>
+    <span>角色：{{ ROLE[u.role] }}</span>
+    <span>队伍：{{ u.team_name or '—' }}</span>
+    <span>账号：{% if u.active %}<span class="badge approved">启用</span>{% else %}<span class="badge pending">停用</span>{% endif %}</span>
+    <span>当前状态：{% if state == '执行中' %}<span class="badge submitted">执行中</span>{% else %}<span class="badge pending">空闲</span>{% endif %}</span>
+  </div>
+</div>
+<div class="card">
+  <h3>今日任务</h3>
+  <table>
+    <tr><th>计划</th><th>点位</th><th>时间窗</th><th>状态</th></tr>
+    {% for t in today_tasks %}
+    <tr><td>{{ t.plan_name }}</td><td>{{ t.point_name }}</td><td>{{ t.window }}</td><td><span class="badge {{ t.status }}">{{ TASK_STATUS[t.status] }}</span></td></tr>
+    {% else %}
+    <tr><td colspan="4" class="muted">今日没有任务</td></tr>
+    {% endfor %}
+  </table>
+</div>
+<div class="card">
+  <h3>过往任务</h3>
+  <table>
+    <tr><th>日期</th><th>计划</th><th>点位</th><th>时间窗</th><th>状态</th></tr>
+    {% for t in tasks %}
+    <tr><td>{{ t.plan_date }}</td><td>{{ t.plan_name }}</td><td>{{ t.point_name }}</td><td>{{ t.window }}</td><td><span class="badge {{ t.status }}">{{ TASK_STATUS[t.status] }}</span></td></tr>
+    {% else %}
+    <tr><td colspan="5" class="muted">暂无历史任务</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}
