@@ -55,7 +55,8 @@
 
   <div class="field"><span>定位辅助</span>
     <button type="button" class="btn ghost small" id="get-location">获取定位</button>
-    <div class="muted small" id="loc_text" style="margin-top:6px">未获取定位</div>
+    <div class="muted small" id="loc_text" style="margin-top:6px">未获取定位（手机端需要 HTTPS 并允许定位权限）</div>
+    <a class="small" id="loc_map" href="#" target="_blank" rel="noopener" style="display:none">在地图中查看</a>
     <input type="hidden" name="location_info" id="location_info">
   </div>
 
@@ -75,7 +76,16 @@
   var level = form.querySelector('select[name=level]');
   var loc = document.getElementById('location_info');
   var locText = document.getElementById('loc_text');
+  var locMap = document.getElementById('loc_map');
   var radios = form.querySelectorAll('input[name=result]');
+
+  function updateMapLink(text) {
+    if (!locMap) return;
+    var m = /坐标\s*([-0-9.]+)\s*,\s*([-0-9.]+)/.exec(text || '');
+    if (!m) { locMap.style.display = 'none'; locMap.href = '#'; return; }
+    locMap.href = 'https://uri.amap.com/marker?position=' + encodeURIComponent(m[2]) + ',' + encodeURIComponent(m[1]) + '&name=' + encodeURIComponent('巡检位置') + '&coordinate=wgs84&callnative=1';
+    locMap.style.display = 'inline';
+  }
 
   function currentResult() {
     for (var i = 0; i < radios.length; i++) { if (radios[i].checked) return radios[i].value; }
@@ -95,31 +105,86 @@
       desc.value = d.description || '';
       level.value = d.level || 'normal';
       for (var i = 0; i < radios.length; i++) { radios[i].checked = (radios[i].value === (d.result || 'normal')); }
-      if (d.location) { loc.value = d.location; locText.textContent = d.location_text || d.location; }
+      if (d.location) { loc.value = d.location; locText.textContent = d.location_text || d.location; updateMapLink(d.location); }
     }
   } catch (e) {}
   desc.addEventListener('input', saveDraft);
   level.addEventListener('change', saveDraft);
   for (var i = 0; i < radios.length; i++) { radios[i].addEventListener('change', saveDraft); }
-  form.addEventListener('submit', function () { try { localStorage.removeItem(key); } catch (e) {} });
+  function requestLocation(callback) {
+    function finish(ok) { if (callback) callback(ok); }
+    function fail(message) {
+      loc.value = '';
+      locText.textContent = message;
+      saveDraft();
+      finish(false);
+    }
+    if (!window.isSecureContext) {
+      fail('定位失败：当前页面不是 HTTPS，手机浏览器会禁止定位。');
+      return;
+    }
+    if (!navigator.geolocation) {
+      fail('定位失败：当前浏览器不支持定位。');
+      return;
+    }
+    locText.textContent = '定位中…';
+    navigator.geolocation.getCurrentPosition(
+      function (p) {
+        var text = '定位 · 精度约 ' + Math.round(p.coords.accuracy || 0) + ' 米 · 坐标 ' +
+          p.coords.latitude.toFixed(6) + ',' + p.coords.longitude.toFixed(6) +
+          ' · ' + new Date().toLocaleString();
+        loc.value = text;
+        locText.textContent = text;
+        updateMapLink(text);
+        saveDraft();
+        finish(true);
+      },
+      function (error) {
+        var message = '定位失败：';
+        if (error.code === 1) message += '请允许浏览器定位权限。';
+        else if (error.code === 2) message += '当前无法获取位置，请到开阔处重试。';
+        else if (error.code === 3) message += '定位超时，请重试。';
+        else message += '请确认已开启 HTTPS 和系统定位。';
+        fail(message);
+      },
+      {enableHighAccuracy: true, timeout: 12000, maximumAge: 0}
+    );
+  }
 
   document.getElementById('get-location').addEventListener('click', function () {
-    locText.textContent = '定位中…';
-    function done(text) { loc.value = text; locText.textContent = text; saveDraft(); }
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        function (p) {
-          done('定位 · 精度约 ' + Math.round(p.coords.accuracy || 20) + ' 米 · 坐标 ' +
-            p.coords.latitude.toFixed(5) + ',' + p.coords.longitude.toFixed(5) + ' · ' + new Date().toLocaleString());
-        },
-        function () {
-          done('模拟定位 · 精度约 15 米 · 距点位约 ' + (5 + Math.floor(Math.random() * 40)) + ' 米 · ' + new Date().toLocaleString());
-        },
-        {timeout: 5000}
-      );
+    requestLocation();
+  });
+
+  function autoLocation() {
+    if (loc.value || !window.isSecureContext || !navigator.geolocation) return;
+    if (navigator.permissions && navigator.permissions.query) {
+      navigator.permissions.query({name: 'geolocation'}).then(function (p) {
+        if (p.state !== 'denied') requestLocation();
+      }).catch(function () { requestLocation(); });
     } else {
-      done('模拟定位 · 精度约 15 米 · 距点位约 ' + (5 + Math.floor(Math.random() * 40)) + ' 米 · ' + new Date().toLocaleString());
+      requestLocation();
     }
+  }
+  setTimeout(autoLocation, 700);
+
+  var submitting = false;
+  form.addEventListener('submit', function (event) {
+    if (submitting) {
+      try { localStorage.removeItem(key); } catch (e) {}
+      return;
+    }
+    if (loc.value || !window.isSecureContext || !navigator.geolocation) {
+      try { localStorage.removeItem(key); } catch (e) {}
+      return;
+    }
+    event.preventDefault();
+    requestLocation(function (ok) {
+      if (ok || confirm('定位失败，是否仍然提交？')) {
+        submitting = true;
+        try { localStorage.removeItem(key); } catch (e) {}
+        form.submit();
+      }
+    });
   });
 })();
 

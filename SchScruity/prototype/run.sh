@@ -61,7 +61,7 @@ fi
 # 2. 安装/更新依赖；SKIP_PIP=1 时仅在依赖缺失时安装
 NEED_PIP=0
 if [ "${SKIP_PIP:-0}" != "1" ]; then NEED_PIP=1; fi
-if ! .venv/bin/python -c "import flask, waitress" >/dev/null 2>&1; then NEED_PIP=1; fi
+if ! .venv/bin/python -c "import flask, waitress, openai" >/dev/null 2>&1; then NEED_PIP=1; fi
 if [ "$NEED_PIP" = "1" ]; then
   echo "[run] 安装/更新依赖 ..."
   .venv/bin/python -m pip install --upgrade pip -q

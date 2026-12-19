@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}任务列表 - 校园安全智能巡检{% endblock %}
+{% block content %}
+<div class="section-title">
+  <h1>任务列表</h1>
+  <a class="btn ghost small" href="{{ url_for('home') }}">返回工作台</a>
+</div>
+<div class="card">
+  <div class="inline" style="flex-wrap:wrap">
+    <a class="btn small {% if status == 'all' %}ghost{% endif %}" href="{{ url_for('task_list', status='all') }}">全部</a>
+    <a class="btn small {% if status == 'pending' %}ghost{% endif %}" href="{{ url_for('task_list', status='pending') }}">待执行</a>
+    <a class="btn small {% if status == 'review' %}ghost{% endif %}" href="{{ url_for('task_list', status='review') }}">审核中 / 待补充</a>
+    <a class="btn small {% if status == 'approved' %}ghost{% endif %}" href="{{ url_for('task_list', status='approved') }}">已通过</a>
+    <a class="btn small {% if status == 'overdue' %}ghost{% endif %}" href="{{ url_for('task_list', status='overdue') }}">未完成</a>
+  </div>
+</div>
+{% if status == 'review' %}
+<div class="card">
+  <h3>审核中</h3>
+  {% set rows = tasks|selectattr('status','equalto','submitted')|list %}
+  {% if rows %}
+  <table><tr><th>日期</th><th>计划</th><th>点位</th><th>执行人</th><th>时间窗</th><th></th></tr>
+  {% for t in rows %}<tr class="clickable-row" data-href="{{ url_for('task_detail', task_id=t.id) }}"><td>{{ t.plan_date }}</td><td>{{ t.plan_name }}</td><td>{{ t.point_name }}</td><td>{{ t.assignee_name or '—' }}</td><td>{{ t.window }}</td><td><a class="btn small ghost" href="{{ url_for('task_detail', task_id=t.id) }}">详情</a></td></tr>{% endfor %}
+  </table>
+  {% else %}<p class="muted">暂无审核中任务。</p>{% endif %}
+</div>
+<div class="card">
+  <h3>待补充</h3>
+  {% set rows = tasks|selectattr('status','equalto','need_supplement')|list %}
+  {% if rows %}
+  <table><tr><th>日期</th><th>计划</th><th>点位</th><th>执行人</th><th>时间窗</th><th></th></tr>
+  {% for t in rows %}<tr class="clickable-row" data-href="{{ url_for('task_detail', task_id=t.id) }}"><td>{{ t.plan_date }}</td><td>{{ t.plan_name }}</td><td>{{ t.point_name }}</td><td>{{ t.assignee_name or '—' }}</td><td>{{ t.window }}</td><td><a class="btn small ghost" href="{{ url_for('task_detail', task_id=t.id) }}">详情</a></td></tr>{% endfor %}
+  </table>
+  {% else %}<p class="muted">暂无待补充任务。</p>{% endif %}
+</div>
+{% else %}
+<div class="card">
+  <table>
+    <tr><th>日期</th><th>计划</th><th>点位</th><th>执行人</th><th>时间窗</th><th>状态</th><th>记录/隐患</th><th></th></tr>
+    {% for t in tasks %}
+    <tr class="clickable-row" data-href="{{ url_for('task_detail', task_id=t.id) }}">
+      <td>{{ t.plan_date }}</td><td>{{ t.plan_name }}</td><td>{{ t.point_name }}</td>
+      <td>{{ t.assignee_name or '—' }}</td><td>{{ t.window }}</td>
+      <td><span class="badge {{ t.status }}">{{ TASK_STATUS[t.status] }}</span></td>
+      <td>{{ t.record_count }} / {{ t.hazard_count }}</td>
+      <td><a class="btn small ghost" href="{{ url_for('task_detail', task_id=t.id) }}">详情</a></td>
+    </tr>
+    {% else %}<tr><td colspan="8" class="muted">暂无任务</td></tr>{% endfor %}
+  </table>
+</div>
+{% endif %}
+<script>
+document.querySelectorAll('.clickable-row').forEach(function (row) {
+  row.addEventListener('click', function (event) {
+    if (event.target.closest('a,button,form')) return;
+    location.href = row.dataset.href;
+  });
+});
+</script>
+{% endblock %}

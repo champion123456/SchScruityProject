@@ -7,26 +7,26 @@
 </div>
 
 <div class="grid cols-4">
-  <div class="kpi">
+  <a class="kpi" href="{{ url_for('task_list', status='all') }}">
     <div class="num">{{ today_m.total }}</div>
     <div class="label">今日有效任务</div>
     <div class="sub">提交率 {{ today_m.submit_rate ~ '%' if today_m.submit_rate is not none else '无适用任务' }}</div>
-  </div>
-  <div class="kpi">
+  </a>
+  <a class="kpi" href="{{ url_for('task_list', status='submitted') }}">
     <div class="num">{{ today_m.submitted }}</div>
     <div class="label">已提交记录</div>
     <div class="sub">待审核 {{ today_m.pending_review }}</div>
-  </div>
-  <div class="kpi">
+  </a>
+  <a class="kpi" href="{{ url_for('task_list', status='approved') }}">
     <div class="num">{{ today_m.approved }}</div>
     <div class="label">审核通过</div>
     <div class="sub">通过率 {{ today_m.pass_rate ~ '%' if today_m.pass_rate is not none else '无适用任务' }}</div>
-  </div>
-  <div class="kpi">
+  </a>
+  <a class="kpi" href="{{ url_for('hazard_list', status='open') }}">
     <div class="num">{{ today_m.open_hazards }}</div>
     <div class="label">期末待办隐患</div>
     <div class="sub">今日新增 {{ today_m.new_hazards }} / 关闭 {{ today_m.closed_hazards }}</div>
-  </div>
+  </a>
 </div>
 
 <div class="grid cols-2">
@@ -42,7 +42,7 @@
       <tr><td>新增隐患 / 关闭隐患</td><td>{{ week_m.new_hazards }} / {{ week_m.closed_hazards }}</td></tr>
     </table>
   </div>
-  <div class="card">
+  <div class="card" id="hazard-levels">
     <h3>待办隐患等级分布</h3>
     {% if level_dist %}
     <table>
@@ -74,7 +74,7 @@
   {% endif %}
 </div>
 
-<div class="card">
+<div class="card" id="recent-tasks">
   <h3>最近任务</h3>
   <table>
     <tr><th>日期</th><th>点位</th><th>执行人</th><th>状态</th><th></th></tr>

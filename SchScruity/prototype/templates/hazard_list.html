@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}隐患列表 - 校园安全智能巡检{% endblock %}
+{% block content %}
+<div class="section-title">
+  <h1>隐患列表</h1>
+  <a class="btn ghost small" href="{{ url_for('home') }}">返回工作台</a>
+</div>
+<div class="card">
+  <div class="inline" style="flex-wrap:wrap">
+    <a class="btn small {% if status == 'open' %}ghost{% endif %}" href="{{ url_for('hazard_list', status='open') }}">待办</a>
+    <a class="btn small {% if status == 'overdue' %}ghost{% endif %}" href="{{ url_for('hazard_list', status='overdue') }}">已超时</a>
+    <a class="btn small {% if status == 'pending_assign' %}ghost{% endif %}" href="{{ url_for('hazard_list', status='pending_assign') }}">待指派</a>
+    <a class="btn small {% if status == 'processing' %}ghost{% endif %}" href="{{ url_for('hazard_list', status='processing') }}">处理中</a>
+    <a class="btn small {% if status == 'pending_verify' %}ghost{% endif %}" href="{{ url_for('hazard_list', status='pending_verify') }}">待核实</a>
+    <a class="btn small {% if status == 'closed' %}ghost{% endif %}" href="{{ url_for('hazard_list', status='closed') }}">已关闭</a>
+  </div>
+</div>
+<div class="card">
+  <table>
+    <tr><th>编号</th><th>点位</th><th>等级</th><th>状态</th><th>时限</th><th>处理人</th><th></th></tr>
+    {% for h in hazards %}
+    <tr class="clickable-row" data-href="{{ url_for('hazard_detail', hazard_id=h.id) }}">
+      <td>{{ h.hazard_no }}</td><td>{{ h.point_name }}</td>
+      <td><span class="badge {{ h.level }}">{{ LEVEL[h.level] }}</span></td>
+      <td><span class="badge {{ h.status }}">{{ HAZARD_STATUS[h.status] }}</span></td>
+      <td class="small">{{ h.due_at or '—' }}{% if h.status != 'closed' and h.due_at and h.due_at < now_text %} <span class="badge urgent">已超时</span>{% endif %}</td>
+      <td>{{ h.assignee_name or '—' }}</td>
+      <td><a class="btn small ghost" href="{{ url_for('hazard_detail', hazard_id=h.id) }}">详情</a></td>
+    </tr>
+    {% else %}<tr><td colspan="7" class="muted">暂无隐患</td></tr>{% endfor %}
+  </table>
+</div>
+<script>
+document.querySelectorAll('.clickable-row').forEach(function (row) {
+  row.addEventListener('click', function (event) {
+    if (event.target.closest('a,button,form')) return;
+    location.href = row.dataset.href;
+  });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,197 @@
+{% extends "base.html" %}
+{% block title %}AI 助手 - 校园安全智能巡检{% endblock %}
+{% block content %}
+<div class="section-title">
+  <h1>AI 助手</h1>
+  <span class="muted small">按当前账号权限查询，不会自动修改数据</span>
+</div>
+
+<div class="card ai-chat" id="aiChat" data-ready="{{ '1' if ai_ready else '0' }}">
+  <div class="ai-messages" id="aiMessages">
+    <div class="msg assistant">你好，我是校园巡检助手。可以问我任务、隐患、统计、计划，也可以让我整理巡检计划草稿。</div>
+  </div>
+
+  {% if not ai_ready %}
+  <p class="hint">AI 助手尚未配置 DASHSCOPE_API_KEY，请联系管理员。</p>
+  {% endif %}
+
+  <form id="aiForm" class="ai-input-row">
+    <textarea id="aiInput" rows="2" maxlength="2000" placeholder="例如：我今天有哪些任务？" {% if not ai_ready %}disabled{% endif %}></textarea>
+    <button class="btn" id="aiSend" type="submit" {% if not ai_ready %}disabled{% endif %}>发送</button>
+  </form>
+  <p class="hint">计划类指令只会生成预览，必须点击“确认发布”才会创建计划。</p>
+</div>
+
+<script>
+(function () {
+  var ready = document.getElementById('aiChat').getAttribute('data-ready') === '1';
+  if (!ready) return;
+  var messages = document.getElementById('aiMessages');
+  var form = document.getElementById('aiForm');
+  var input = document.getElementById('aiInput');
+  var send = document.getElementById('aiSend');
+  var history = [];
+  var pendingPlan = null;
+
+  function add(role, text) {
+    var el = document.createElement('div');
+    el.className = 'msg ' + role;
+    el.textContent = text;
+    messages.appendChild(el);
+    messages.scrollTop = messages.scrollHeight;
+    return el;
+  }
+
+  function addLinks(links) {
+    if (!links || !links.length) return;
+    var box = document.createElement('div');
+    box.className = 'msg assistant ai-links';
+    links.forEach(function (l) {
+      var a = document.createElement('a');
+      a.href = l.url;
+      a.textContent = l.label;
+      box.appendChild(a);
+    });
+    messages.appendChild(box);
+    messages.scrollTop = messages.scrollHeight;
+  }
+
+  function renderPlan(p) {
+    var old = document.getElementById('aiPlan');
+    if (old) old.remove();
+    var box = document.createElement('div');
+    box.id = 'aiPlan';
+    box.className = 'plan-preview';
+
+    var title = document.createElement('h3');
+    title.textContent = '计划预览';
+    box.appendChild(title);
+
+    var rows = [
+      ['计划名称', p.name],
+      ['日期', p.plan_date],
+      ['队伍', p.team_name],
+      ['执行人', p.assignee_name],
+      ['时间窗', p.window],
+      ['类型', p.ptype],
+      ['点位', (p.point_names || []).join('、')]
+    ];
+    if (p.activity) rows.push(['活动标识', p.activity]);
+
+    var table = document.createElement('table');
+    rows.forEach(function (row) {
+      var tr = document.createElement('tr');
+      var th = document.createElement('th');
+      th.textContent = row[0];
+      var td = document.createElement('td');
+      td.textContent = row[1];
+      tr.appendChild(th);
+      tr.appendChild(td);
+      table.appendChild(tr);
+    });
+    box.appendChild(table);
+
+    if (p.warnings && p.warnings.length) {
+      var warn = document.createElement('p');
+      warn.className = 'hint danger-text';
+      warn.textContent = '冲突：' + p.warnings.join('、');
+      box.appendChild(warn);
+    }
+
+    var actions = document.createElement('div');
+    actions.className = 'actions';
+    var ok = document.createElement('button');
+    ok.className = 'btn';
+    ok.textContent = '确认发布';
+    ok.disabled = !!(p.warnings && p.warnings.length);
+    ok.onclick = function () { confirmPlan(ok); };
+
+    var cancel = document.createElement('button');
+    cancel.className = 'btn ghost';
+    cancel.type = 'button';
+    cancel.textContent = '取消';
+    cancel.onclick = function () { box.remove(); pendingPlan = null; };
+
+    actions.appendChild(ok);
+    actions.appendChild(cancel);
+    box.appendChild(actions);
+
+    pendingPlan = p;
+    messages.appendChild(box);
+    messages.scrollTop = messages.scrollHeight;
+  }
+
+  async function confirmPlan(button) {
+    if (!pendingPlan) return;
+    button.disabled = true;
+    button.textContent = '发布中...';
+    try {
+      var r = await fetch('/api/assistant/plan/confirm', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({plan: pendingPlan.payload})
+      });
+      var data = await r.json();
+      if (!r.ok || data.error) {
+        add('assistant', data.error || '发布失败，请重试');
+        button.disabled = false;
+        button.textContent = '确认发布';
+        return;
+      }
+      add('assistant', data.reply || '计划已发布');
+      addLinks(data.links);
+      var box = document.getElementById('aiPlan');
+      if (box) box.remove();
+      pendingPlan = null;
+    } catch (e) {
+      add('assistant', '发布失败，请检查网络后重试');
+      button.disabled = false;
+      button.textContent = '确认发布';
+    }
+  }
+
+  form.addEventListener('submit', async function (event) {
+    event.preventDefault();
+    var text = input.value.trim();
+    if (!text) return;
+    add('user', text);
+    input.value = '';
+    send.disabled = true;
+    send.textContent = '思考中...';
+    try {
+      var r = await fetch('/api/assistant/chat', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({message: text, history: history.slice(-8), plan_context: pendingPlan ? pendingPlan.payload : null})
+      });
+      var data = await r.json();
+      if (!r.ok || data.error) {
+        add('assistant', data.error || 'AI 暂时不可用，请稍后再试');
+        return;
+      }
+      add('assistant', data.reply || '我暂时没有找到答案');
+      if (data.plan_preview) {
+        renderPlan(data.plan_preview);
+      } else {
+        history.push({role: 'user', content: text});
+        history.push({role: 'assistant', content: data.reply || ''});
+        history = history.slice(-8);
+      }
+      addLinks(data.links);
+    } catch (e) {
+      add('assistant', '请求失败，请检查网络或稍后再试');
+    } finally {
+      send.disabled = false;
+      send.textContent = '发送';
+      input.focus();
+    }
+  });
+
+  input.addEventListener('keydown', function (event) {
+    if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+      form.requestSubmit();
+    }
+  });
+})();
+</script>
+{% endblock %}
