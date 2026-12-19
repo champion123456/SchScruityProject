@@ -1,6 +1,24 @@
 {% extends "base.html" %}
 {% block main_class %}mobile{% endblock %}
 {% block title %}我的任务 - 校园安全智能巡检{% endblock %}
+{% macro task_card(t) %}
+<div class="card">
+  <div class="section-title">
+    <h3>{{ t.point_name }}</h3>
+    <span class="badge {{ t.status }}">{{ TASK_STATUS[t.status] }}</span>
+  </div>
+  <div class="meta">
+    <span>{{ t.plan_date }}</span>
+    <span>{{ t.window }}</span>
+    <span>{{ t.area }}</span>
+    <span>{{ t.plan_name }}</span>
+  </div>
+  <p class="muted small">{{ t.checklist }}</p>
+  <a class="btn {% if t.status not in ['pending','need_supplement'] %}ghost{% endif %}" href="{{ url_for('task_form', task_id=t.id) }}">
+    {% if t.status == 'pending' %}去检查{% elif t.status == 'need_supplement' %}补充并重报{% elif t.status == 'overdue' %}查看详情{% else %}查看{% endif %}
+  </a>
+</div>
+{% endmacro %}
 {% block content %}
 <h1>我的巡检任务</h1>
 
@@ -13,33 +31,44 @@
 </div>
 
 <div class="grid cols-3">
-  <div class="kpi"><div class="num">{{ tasks|selectattr('status','in',['pending','overdue'])|list|length }}</div><div class="label">待执行 / 未完成</div></div>
-  <div class="kpi"><div class="num">{{ tasks|selectattr('status','in',['submitted','need_supplement'])|list|length }}</div><div class="label">审核中 / 待补充</div></div>
-  <div class="kpi"><div class="num">{{ approved }} / {{ unapproved }}</div><div class="label">已通过 / 未通过</div></div>
-</div>
-
-<h2>巡检任务</h2>
-{% for t in tasks %}
-<div class="card">
-  <div class="section-title">
-    <h3>{{ t.point_name }}</h3>
-    <span class="badge {{ t.status }}">{{ TASK_STATUS[t.status] }}</span>
-  </div>
-  <div class="meta">
-    <span>{{ t.plan_date }}</span>
-    <span>{{ t.window }}</span>
-    <span>{{ t.area }}</span>
-  </div>
-  <p class="muted small">{{ t.checklist }}</p>
-  <a class="btn {% if t.status not in ['pending','need_supplement'] %}ghost{% endif %}" href="{{ url_for('task_form', task_id=t.id) }}">
-    {% if t.status == 'pending' %}去检查{% elif t.status == 'need_supplement' %}补充并重报{% else %}查看{% endif %}
+  <a class="kpi" href="{{ url_for('task_list', status='pending') }}">
+    <div class="num">{{ pending_tasks|length }}</div><div class="label">待执行</div>
+  </a>
+  <a class="kpi" href="{{ url_for('task_list', status='review') }}">
+    <div class="num">{{ (submitted_tasks|length) + (need_tasks|length) }}</div><div class="label">审核中 / 待补充</div>
+  </a>
+  <a class="kpi" href="{{ url_for('task_list', status='approved') }}">
+    <div class="num">{{ approved }} / {{ unapproved }}</div><div class="label">已通过 / 未通过</div>
   </a>
 </div>
-{% else %}
-<div class="card"><p class="muted">今天没有分配给你的巡检任务。</p></div>
-{% endfor %}
 
-<h2>待处理隐患</h2>
+{% if view == 'pending' %}
+<h2>待执行</h2>
+{% for t in pending_tasks %}{{ task_card(t) }}{% else %}<div class="card"><p class="muted">暂无待执行任务。</p></div>{% endfor %}
+{% elif view == 'review' %}
+<h2>审核中</h2>
+{% for t in submitted_tasks %}{{ task_card(t) }}{% else %}<div class="card"><p class="muted">暂无审核中的任务。</p></div>{% endfor %}
+<h2>待补充</h2>
+{% for t in need_tasks %}{{ task_card(t) }}{% else %}<div class="card"><p class="muted">暂无待补充任务。</p></div>{% endfor %}
+{% elif view == 'approved' %}
+<h2>已通过</h2>
+{% for t in approved_tasks %}{{ task_card(t) }}{% else %}<div class="card"><p class="muted">暂无已通过任务。</p></div>{% endfor %}
+<h2>未完成</h2>
+{% for t in overdue_tasks %}{{ task_card(t) }}{% else %}<div class="card"><p class="muted">暂无未完成任务。</p></div>{% endfor %}
+{% else %}
+<h2>待执行</h2>
+{% for t in pending_tasks %}{{ task_card(t) }}{% else %}<div class="card"><p class="muted">暂无待执行任务。</p></div>{% endfor %}
+<h2>审核中</h2>
+{% for t in submitted_tasks %}{{ task_card(t) }}{% else %}<div class="card"><p class="muted">暂无审核中任务。</p></div>{% endfor %}
+<h2>待补充</h2>
+{% for t in need_tasks %}{{ task_card(t) }}{% else %}<div class="card"><p class="muted">暂无待补充任务。</p></div>{% endfor %}
+<h2>未完成（已超时）</h2>
+{% for t in overdue_tasks %}{{ task_card(t) }}{% else %}<div class="card"><p class="muted">暂无未完成任务。</p></div>{% endfor %}
+<h2>已通过</h2>
+{% for t in approved_tasks %}{{ task_card(t) }}{% else %}<div class="card"><p class="muted">暂无已通过任务。</p></div>{% endfor %}
+{% endif %}
+
+<div class="section-title"><h2>待处理隐患</h2><a class="btn ghost small" href="{{ url_for('hazard_list', status='open') }}">查看全部隐患</a></div>
 {% for h in hazards %}
 <div class="card">
   <div class="section-title">
@@ -49,6 +78,7 @@
   <div class="meta">
     <span><span class="badge {{ h.level }}">{{ LEVEL[h.level] }}</span></span>
     {% if h.due_at %}<span>时限：{{ h.due_at }}</span>{% endif %}
+    {% if h.status != 'closed' and h.due_at and h.due_at < now_text %}<span class="badge urgent">已超时</span>{% endif %}
   </div>
   <p>{{ h.description }}</p>
   <a class="btn {% if h.status != 'processing' %}ghost{% endif %}" href="{{ url_for('hazard_detail', hazard_id=h.id) }}">

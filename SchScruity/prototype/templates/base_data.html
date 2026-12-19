@@ -18,6 +18,11 @@
     <p class="muted small">按场所类型维护检查内容与判定标准。</p>
     <a class="btn small" href="{{ url_for('admin_items') }}">管理</a>
   </div>
+  <div class="card">
+    <div class="section-title"><h3>批量导入</h3><span class="badge pending">CSV</span></div>
+    <p class="muted small">导入队伍、点位、人员、检查事项和规则。</p>
+    <a class="btn small" href="{{ url_for('admin_import') }}">进入导入</a>
+  </div>
 </div>
 <p class="hint">停用的队伍和点位不会出现在新建计划的可选项中，历史记录继续保留。</p>
 {% endblock %}

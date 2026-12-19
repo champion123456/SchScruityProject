@@ -1,5 +1,7 @@
+import csv
 import datetime
 import hashlib
+import io
 import json
 import os
 import re
@@ -11,8 +13,8 @@ import uuid
 from functools import wraps
 from urllib.parse import urlparse
 
-from flask import (Flask, abort, flash, g, redirect, render_template, request,
-                   session, url_for)
+from flask import (Flask, Response, abort, flash, g, jsonify, redirect,
+                   render_template, request, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -67,9 +69,29 @@ LOGIN_MAX_FAILS = 5
 
 TASK_STATUS = {"pending": "待执行", "overdue": "未完成", "submitted": "待审核",
                "need_supplement": "需补充", "approved": "已通过", "cancelled": "已取消"}
+RECORD_STATUS = {"submitted": "待审核", "approved": "已通过",
+                 "need_supplement": "需补充", "rejected": "已退回"}
 HAZARD_STATUS = {"pending_assign": "待指派", "processing": "处理中",
                  "pending_verify": "待核实", "closed": "已关闭"}
 LEVEL = {"urgent": "紧急", "major": "较重", "normal": "一般"}
+IMPORT_DEFS = {
+    "teams": {"label": "队伍", "fields": ["code", "name", "duty", "active"],
+              "required": ["code", "name"],
+              "sample": ["T03", "宿舍区巡查队", "宿舍区日常巡检", "1"]},
+    "points": {"label": "巡检点位", "fields": ["code", "name", "area", "ptype", "location", "team_code", "active"],
+               "required": ["code", "name", "area", "ptype", "team_code"],
+               "sample": ["P101", "宿舍1号楼大厅", "宿舍区", "宿舍", "1号楼一层", "T01", "1"]},
+    "users": {"label": "人员", "fields": ["username", "name", "role", "team_code", "post", "active"],
+              "required": ["username", "name", "role"],
+              "sample": ["inspector4", "孙巡检", "inspector", "T01", "巡查队员", "1"]},
+    "check_items": {"label": "检查事项", "fields": ["ptype", "name", "normal_std", "abnormal_hint"],
+                    "required": ["ptype", "name"],
+                    "sample": ["宿舍", "消防通道是否畅通", "通道无堆放物", "发现堆放物立即上报"]},
+    "rules": {"label": "巡检规则", "fields": ["category", "keywords", "level", "tip", "version", "active"],
+              "required": ["category", "keywords", "level", "tip"],
+              "sample": ["消防", "堵塞,占用,灭火器", "urgent", "立即通知负责人并现场处置", "v1", "1"]},
+}
+
 PLAN_TYPE = {"daily": "日常巡检", "special": "专项检查",
              "activity": "重大活动", "temp": "临时巡检"}
 RESULT = {"normal": "正常", "abnormal": "异常"}
@@ -105,6 +127,42 @@ def parse_window(value):
     return h1 * 60 + m1, h2 * 60 + m2
 
 
+def plan_time_error(plan_date, window):
+    try:
+        day = datetime.date.fromisoformat(str(plan_date))
+    except (ValueError, TypeError):
+        return "计划日期格式不正确"
+    today = datetime.date.today()
+    if day < today:
+        return "计划日期不能早于今天"
+    win = parse_window(window)
+    if not win:
+        return "请选择开始时间和结束时间"
+    if win[0] >= win[1]:
+        return "结束时间必须晚于开始时间"
+    if day == today:
+        now = datetime.datetime.now()
+        start = win[0]
+        if start <= now.hour * 60 + now.minute:
+            return "计划开始时间必须晚于当前时间"
+    return None
+
+
+def default_plan_schedule():
+    now = datetime.datetime.now()
+    day = now.date()
+    start = ((now.hour * 60 + now.minute) // 30 + 1) * 30
+    if now.hour >= 21 or start >= 22 * 60:
+        day = now.date() + datetime.timedelta(days=1)
+        start = 8 * 60 + 30
+    end = start + 120
+    if end >= 24 * 60:
+        day = day + datetime.timedelta(days=1)
+        start, end = 8 * 60 + 30, 10 * 60 + 30
+    fmt = lambda x: "%02d:%02d" % (x // 60, x % 60)
+    return day.isoformat(), fmt(start), fmt(end)
+
+
 def is_overdue(h):
     if not h or h.get("status") == "closed" or not h.get("due_at"):
         return False
@@ -129,6 +187,27 @@ def mark_overdue_tasks():
                 over = True
         if over:
             run("UPDATE tasks SET status='overdue' WHERE id=? AND status='pending'", (r["id"],))
+
+
+LAST_HAZARD_CHECK = 0.0
+
+
+def mark_overdue_hazards():
+    now = now_str()
+    rows = q("SELECT h.id,h.hazard_no,h.description,h.assignee_id,h.due_at,"
+             "pt.name AS point_name,pt.team_id "
+             "FROM hazards h JOIN points pt ON h.point_id=pt.id "
+             "WHERE h.status!='closed' AND h.due_at IS NOT NULL AND h.due_at<? "
+             "AND COALESCE(h.overdue_notified,0)=0", (now,))
+    for h in rows:
+        run("UPDATE hazards SET overdue_notified=1 WHERE id=? AND status!='closed'", (h["id"],))
+        recipients = managers_of_team(h["team_id"])
+        if h["assignee_id"]:
+            recipients.insert(0, h["assignee_id"])
+        notify(recipients, "hazard", "隐患已超时：%s" % h["hazard_no"],
+               "%s：%s（时限 %s），请尽快处理" % (
+                   h["point_name"], h["description"], h["due_at"]),
+               "hazard", h["id"], important=True)
 
 
 def windows_overlap(a, b):
@@ -163,11 +242,17 @@ def close_db(_exc):
 def security_guard():
     if request.endpoint == "static":
         return None
-    global LAST_OVERDUE_CHECK
+    global LAST_OVERDUE_CHECK, LAST_HAZARD_CHECK
     if time.time() - LAST_OVERDUE_CHECK > 60:
         LAST_OVERDUE_CHECK = time.time()
         try:
             mark_overdue_tasks()
+        except sqlite3.DatabaseError:
+            pass
+    if time.time() - LAST_HAZARD_CHECK > 60:
+        LAST_HAZARD_CHECK = time.time()
+        try:
+            mark_overdue_hazards()
         except sqlite3.DatabaseError:
             pass
     if request.method == "POST":
@@ -244,8 +329,8 @@ CREATE TABLE IF NOT EXISTS plans (
 );
 CREATE TABLE IF NOT EXISTS plan_templates (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT, ptype TEXT, team_id INTEGER, assignee_id INTEGER,
-    point_ids TEXT, window TEXT, created_by INTEGER, created_at TEXT
+    name TEXT, plan_name TEXT, ptype TEXT, team_id INTEGER, assignee_id INTEGER,
+    point_ids TEXT, window TEXT, activity TEXT, created_by INTEGER, created_at TEXT
 );
 CREATE TABLE IF NOT EXISTS tasks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -274,7 +359,13 @@ CREATE TABLE IF NOT EXISTS reports (
 CREATE TABLE IF NOT EXISTS notifications (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     to_user INTEGER, type TEXT, title TEXT, body TEXT,
-    biz_type TEXT, biz_id INTEGER, created_at TEXT, read INTEGER DEFAULT 0
+    biz_type TEXT, biz_id INTEGER, created_at TEXT, read INTEGER DEFAULT 0,
+    important INTEGER DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS assistant_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER, team_id INTEGER, question TEXT, action TEXT, created_at TEXT
 );
 CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY,
@@ -291,7 +382,7 @@ CREATE TABLE IF NOT EXISTS hazards (
     assignee_id INTEGER, assign_note TEXT, due_at TEXT,
     feedback TEXT, feedback_photo TEXT, feedback_at TEXT,
     verify_result TEXT, close_result TEXT, closed_at TEXT, created_at TEXT,
-    report_photo TEXT, transfers TEXT, related_ids TEXT
+    report_photo TEXT, transfers TEXT, related_ids TEXT, overdue_notified INTEGER DEFAULT 0
 );
 """
 
@@ -308,7 +399,7 @@ def migrate_schema(db):
     hz_cols = {row[1] for row in db.execute("PRAGMA table_info(hazards)").fetchall()}
     for col, typ in (("reporter_id", "INTEGER"), ("report_photo", "TEXT"),
                      ("transfers", "TEXT"), ("related_ids", "TEXT"),
-                     ("hazard_no", "TEXT")):
+                     ("hazard_no", "TEXT"), ("overdue_notified", "INTEGER DEFAULT 0")):
         if col not in hz_cols:
             db.execute(f"ALTER TABLE hazards ADD COLUMN {col} {typ}")
     rows = db.execute("SELECT id, created_at FROM hazards "
@@ -334,11 +425,24 @@ def migrate_schema(db):
         last_seen TEXT
     )""")
     db.execute("DELETE FROM sessions WHERE expires_at < ?", (now_str(),))
+    nt_cols = {row[1] for row in db.execute("PRAGMA table_info(notifications)").fetchall()}
+    if "important" not in nt_cols:
+        db.execute("ALTER TABLE notifications ADD COLUMN important INTEGER DEFAULT 0")
+    db.execute("""CREATE TABLE IF NOT EXISTS assistant_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER, team_id INTEGER, question TEXT, action TEXT, created_at TEXT
+    )""")
     db.execute("""CREATE TABLE IF NOT EXISTS plan_templates (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT, ptype TEXT, team_id INTEGER, assignee_id INTEGER,
-        point_ids TEXT, window TEXT, created_by INTEGER, created_at TEXT
+        name TEXT, plan_name TEXT, ptype TEXT, team_id INTEGER, assignee_id INTEGER,
+        point_ids TEXT, window TEXT, activity TEXT, created_by INTEGER, created_at TEXT
     )""")
+    tpl_cols = {row[1] for row in db.execute("PRAGMA table_info(plan_templates)").fetchall()}
+    if "plan_name" not in tpl_cols:
+        db.execute("ALTER TABLE plan_templates ADD COLUMN plan_name TEXT")
+    if "activity" not in tpl_cols:
+        db.execute("ALTER TABLE plan_templates ADD COLUMN activity TEXT")
+    db.execute("UPDATE plan_templates SET plan_name=name WHERE plan_name IS NULL OR plan_name=''")
     cols = {row[1] for row in db.execute("PRAGMA table_info(users)").fetchall()}
     if "username" not in cols:
         db.execute("ALTER TABLE users ADD COLUMN username TEXT")
@@ -508,8 +612,9 @@ def inject_globals():
     u = current_user()
     return {
         "user": u,
-        "unread_notices": unread_count(u["id"]) if u else 0,
+        "unread_notices": unread_count(u["id"], u["role"] == "admin") if u else 0,
         "TASK_STATUS": TASK_STATUS,
+        "RECORD_STATUS": RECORD_STATUS,
         "HAZARD_STATUS": HAZARD_STATUS,
         "LEVEL": LEVEL,
         "PLAN_TYPE": PLAN_TYPE,
@@ -674,7 +779,7 @@ def scope_team(u):
 
 def get_task(task_id):
     return q1(
-        "SELECT t.*, p.name AS plan_name, p.plan_date, p.ptype, p.team_id, "
+        "SELECT t.*, p.id AS plan_id, p.name AS plan_name, p.plan_date, p.ptype, p.team_id, "
         "p.activity, pt.name AS point_name, pt.code AS point_code, "
         "pt.area, pt.location, u.name AS assignee_name "
         "FROM tasks t JOIN plans p ON t.plan_id=p.id "
@@ -760,19 +865,22 @@ def managers_of_team(team_id):
                                (team_id,))]
 
 
-def notify(to_ids, kind, title, body, biz_type, biz_id):
+def notify(to_ids, kind, title, body, biz_type, biz_id, important=False):
     seen = set()
     for uid in to_ids or []:
         if not uid or uid in seen:
             continue
         seen.add(uid)
-        run("INSERT INTO notifications(to_user,type,title,body,biz_type,biz_id,created_at,read) "
-            "VALUES(?,?,?,?,?,?,?,0)",
-            (uid, kind, title, body, biz_type, biz_id, now_str()))
+        run("INSERT INTO notifications(to_user,type,title,body,biz_type,biz_id,created_at,read,important) "
+            "VALUES(?,?,?,?,?,?,?,0,?)",
+            (uid, kind, title, body, biz_type, biz_id, now_str(), 1 if important else 0))
 
 
-def unread_count(uid):
-    row = q1("SELECT COUNT(*) c FROM notifications WHERE to_user=? AND read=0", (uid,))
+def unread_count(uid, admin=False):
+    if admin:
+        row = q1("SELECT COUNT(*) c FROM notifications WHERE important=1 AND read=0")
+    else:
+        row = q1("SELECT COUNT(*) c FROM notifications WHERE to_user=? AND read=0", (uid,))
     return row["c"] if row else 0
 
 
@@ -876,6 +984,238 @@ def plans_list():
     return render_template("plans.html", plans=plans, search=search, start=start, end=end)
 
 
+def csv_active(value, default=1):
+    text = str(value or "").strip().lower()
+    if not text:
+        return default
+    return 0 if text in ("0", "false", "no", "n", "停用", "否") else 1
+
+
+def import_read_rows(kind, file_storage):
+    raw = file_storage.read()
+    text = None
+    for enc in ("utf-8-sig", "utf-8", "gb18030"):
+        try:
+            text = raw.decode(enc)
+            break
+        except UnicodeDecodeError:
+            continue
+    if text is None:
+        raise ValueError("文件编码无法识别，请另存为 UTF-8 CSV")
+    reader = csv.DictReader(io.StringIO(text))
+    fields = IMPORT_DEFS[kind]["fields"]
+    headers = reader.fieldnames or []
+    missing = [f for f in fields if f not in headers]
+    if missing:
+        raise ValueError("缺少表头：" + "、".join(missing))
+    rows = []
+    for raw_row in reader:
+        row = {f: str(raw_row.get(f) or "").strip() for f in fields}
+        if any(row.values()):
+            rows.append(row)
+    if not rows:
+        raise ValueError("CSV 没有数据行")
+    return rows
+
+
+def validate_import_rows(kind, rows):
+    errors = [{} for _ in rows]
+    seen = set()
+    for idx, row in enumerate(rows):
+        def err(field, message):
+            errors[idx][field] = message
+        for field in IMPORT_DEFS[kind]["required"]:
+            if not row.get(field):
+                err(field, "必填")
+        if kind == "teams":
+            code = row.get("code", "")
+            if code and code in seen:
+                err("code", "文件内重复")
+            seen.add(code)
+        elif kind == "points":
+            code = row.get("code", "")
+            if code and code in seen:
+                err("code", "文件内重复")
+            seen.add(code)
+            if row.get("team_code") and not q1("SELECT id FROM teams WHERE code=?", (row["team_code"],)):
+                err("team_code", "队伍不存在")
+        elif kind == "users":
+            username = row.get("username", "")
+            if username and not re.fullmatch(r"[A-Za-z0-9_.-]{3,32}", username):
+                err("username", "3-32 位英文、数字、_ . -")
+            if username and username in seen:
+                err("username", "文件内重复")
+            seen.add(username)
+            if row.get("role") not in ("admin", "manager", "inspector"):
+                err("role", "只能是 admin/manager/inspector")
+            if row.get("role") != "admin" and not row.get("team_code"):
+                err("team_code", "非管理员必填")
+            if row.get("team_code") and not q1("SELECT id FROM teams WHERE code=?", (row["team_code"],)):
+                err("team_code", "队伍不存在")
+        elif kind == "check_items":
+            key = (row.get("ptype"), row.get("name"))
+            if key in seen:
+                err("name", "文件内重复")
+            seen.add(key)
+        elif kind == "rules":
+            if row.get("level") not in ("normal", "major", "urgent"):
+                err("level", "只能是 normal/major/urgent")
+    return errors
+
+
+def import_apply_rows(kind, rows):
+    db = get_db()
+    created = updated = 0
+    for row in rows:
+        if kind == "teams":
+            active = csv_active(row.get("active"))
+            old = q1("SELECT id FROM teams WHERE code=?", (row["code"],))
+            if old:
+                db.execute("UPDATE teams SET name=?,duty=?,active=? WHERE id=?",
+                           (row["name"], row.get("duty") or "", active, old["id"]))
+                updated += 1
+            else:
+                db.execute("INSERT INTO teams(code,name,duty,active) VALUES(?,?,?,?)",
+                           (row["code"], row["name"], row.get("duty") or "", active))
+                created += 1
+        elif kind == "points":
+            team = q1("SELECT id FROM teams WHERE code=?", (row["team_code"],))
+            if not team:
+                raise ValueError("队伍不存在：" + row["team_code"])
+            active = csv_active(row.get("active"))
+            old = q1("SELECT id FROM points WHERE code=?", (row["code"],))
+            if old:
+                db.execute("UPDATE points SET name=?,area=?,ptype=?,location=?,team_id=?,active=? "
+                           "WHERE id=?", (row["name"], row["area"], row["ptype"],
+                                          row.get("location") or "", team["id"], active, old["id"]))
+                updated += 1
+            else:
+                db.execute("INSERT INTO points(code,name,area,ptype,location,team_id,active) "
+                           "VALUES(?,?,?,?,?,?,?)",
+                           (row["code"], row["name"], row["area"], row["ptype"],
+                            row.get("location") or "", team["id"], active))
+                created += 1
+        elif kind == "users":
+            team_id = None
+            if row.get("team_code"):
+                team = q1("SELECT id FROM teams WHERE code=?", (row["team_code"],))
+                if not team:
+                    raise ValueError("队伍不存在：" + row["team_code"])
+                team_id = team["id"]
+            active = csv_active(row.get("active"))
+            old = q1("SELECT id FROM users WHERE username=?", (row["username"],))
+            if old:
+                db.execute("UPDATE users SET name=?,role=?,team_id=?,post=?,active=? WHERE id=?",
+                           (row["name"], row["role"], team_id, row.get("post") or "", active, old["id"]))
+                updated += 1
+            else:
+                db.execute("INSERT INTO users(username,name,role,team_id,post,password_hash,"
+                           "must_change_password,active) VALUES(?,?,?,?,?,?,0,?)",
+                           (row["username"], row["name"], row["role"], team_id,
+                            row.get("post") or "", hash_password(DEFAULT_PASSWORD), active))
+                created += 1
+        elif kind == "check_items":
+            old = q1("SELECT id FROM check_items WHERE ptype=? AND name=?",
+                     (row["ptype"], row["name"]))
+            if old:
+                db.execute("UPDATE check_items SET normal_std=?,abnormal_hint=? WHERE id=?",
+                           (row.get("normal_std") or "", row.get("abnormal_hint") or "", old["id"]))
+                updated += 1
+            else:
+                db.execute("INSERT INTO check_items(ptype,name,normal_std,abnormal_hint) "
+                           "VALUES(?,?,?,?)", (row["ptype"], row["name"],
+                                               row.get("normal_std") or "",
+                                               row.get("abnormal_hint") or ""))
+                created += 1
+        elif kind == "rules":
+            old = q1("SELECT id FROM rules WHERE category=? AND keywords=?",
+                     (row["category"], row["keywords"]))
+            if old:
+                db.execute("UPDATE rules SET level=?,tip=?,version=?,active=? WHERE id=?",
+                           (row["level"], row["tip"], row.get("version") or "v1",
+                            csv_active(row.get("active")), old["id"]))
+                updated += 1
+            else:
+                db.execute("INSERT INTO rules(category,keywords,level,tip,version,active) "
+                           "VALUES(?,?,?,?,?,?)",
+                           (row["category"], row["keywords"], row["level"], row["tip"],
+                            row.get("version") or "v1", csv_active(row.get("active"))))
+                created += 1
+    db.commit()
+    return created, updated
+
+
+def import_preview_response(kind, rows, errors):
+    return render_template("import_preview.html", kind=kind, meta=IMPORT_DEFS[kind],
+                           rows=rows, errors=errors)
+
+
+@app.route("/admin/import")
+@login_required("admin")
+def admin_import():
+    return render_template("import.html", defs=IMPORT_DEFS)
+
+
+@app.route("/admin/import/template/<kind>.csv")
+@login_required("admin")
+def import_template(kind):
+    if kind not in IMPORT_DEFS:
+        abort(404)
+    meta = IMPORT_DEFS[kind]
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(meta["fields"])
+    writer.writerow(meta["sample"])
+    data = "\ufeff" + out.getvalue()
+    return Response(data, mimetype="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="%s-template.csv"' % kind})
+
+
+@app.route("/admin/import/preview", methods=["POST"])
+@login_required("admin")
+def import_preview():
+    kind = request.form.get("kind", "")
+    if kind not in IMPORT_DEFS:
+        abort(404)
+    file = request.files.get("file")
+    if not file or not file.filename:
+        flash("请选择 CSV 文件")
+        return redirect(url_for("admin_import"))
+    try:
+        rows = import_read_rows(kind, file)
+    except ValueError as exc:
+        flash(str(exc))
+        return redirect(url_for("admin_import"))
+    return import_preview_response(kind, rows, validate_import_rows(kind, rows))
+
+
+@app.route("/admin/import/commit", methods=["POST"])
+@login_required("admin")
+def import_commit():
+    kind = request.form.get("kind", "")
+    if kind not in IMPORT_DEFS:
+        abort(404)
+    meta = IMPORT_DEFS[kind]
+    try:
+        count = int(request.form.get("row_count", "0"))
+    except ValueError:
+        count = 0
+    rows = []
+    for idx in range(count):
+        rows.append({f: request.form.get("r%d_%s" % (idx, f), "").strip()
+                     for f in meta["fields"]})
+    errors = validate_import_rows(kind, rows)
+    if any(errors):
+        return import_preview_response(kind, rows, errors)
+    try:
+        created, updated = import_apply_rows(kind, rows)
+    except (sqlite3.DatabaseError, ValueError) as exc:
+        flash("导入失败：%s" % exc)
+        return import_preview_response(kind, rows, errors)
+    flash("导入完成：新增 %s 条，更新 %s 条" % (created, updated))
+    return redirect(url_for("admin_import"))
+
+
 @app.route("/admin/plan/new", methods=["GET", "POST"])
 @login_required("admin", "manager")
 def plan_new():
@@ -895,6 +1235,7 @@ def plan_new():
         templates = q("SELECT * FROM plan_templates WHERE team_id=? ORDER BY id DESC",
                       (u["team_id"],))
 
+    default_date, default_start, default_end = default_plan_schedule()
     selected = None
     template_id = request.args.get("template_id", type=int)
     if template_id:
@@ -904,27 +1245,42 @@ def plan_new():
     selected_point_ids = []
     if selected:
         selected_point_ids = [int(x) for x in (selected["point_ids"] or "").split(",") if x.strip()]
+    selected_start, selected_end = default_start, default_end
+    if selected:
+        win = parse_window(selected["window"])
+        if win:
+            selected_start = "%02d:%02d" % (win[0] // 60, win[0] % 60)
+            selected_end = "%02d:%02d" % (win[1] // 60, win[1] % 60)
+            if plan_time_error(default_date, selected["window"]):
+                default_date = (datetime.date.today() + datetime.timedelta(days=1)).isoformat()
 
     if request.method == "POST":
         name = request.form.get("name", "").strip()
-        plan_date = request.form.get("plan_date") or today_str()
+        plan_date = request.form.get("plan_date") or default_date
         ptype = request.form.get("ptype", "daily")
         team_id = request.form.get("team_id", type=int)
         assignee_id = request.form.get("assignee_id", type=int)
         point_ids = request.form.getlist("point_ids", type=int)
-        window = request.form.get("window", "08:30-11:30").strip()
+        start_time = request.form.get("start_time", "").strip()
+        end_time = request.form.get("end_time", "").strip()
+        window = request.form.get("window", "").strip()
+        if not window and start_time and end_time:
+            window = start_time + "-" + end_time
         activity = request.form.get("activity", "").strip() or None
         if not name or not team_id or not assignee_id or not point_ids:
             flash("请填写计划名称，并选择队伍、执行人和至少一个点位")
             return redirect(url_for("plan_new"))
         if not parse_window(window):
-            flash("时间窗格式应为 HH:MM-HH:MM，例如 08:30-11:30")
+            flash("请选择有效的开始时间和结束时间")
+            return redirect(url_for("plan_new"))
+        time_error = plan_time_error(plan_date, window)
+        if time_error:
+            flash(time_error)
             return redirect(url_for("plan_new"))
         assignee = q1("SELECT * FROM users WHERE id=? AND active=1", (assignee_id,))
         if not assignee or (assignee["team_id"] != team_id and assignee["role"] != "admin"):
             flash("执行人不属于所选队伍")
             return redirect(url_for("plan_new"))
-
         rows = q("SELECT t.window, pt.name AS point_name FROM tasks t "
                  "JOIN plans p ON t.plan_id=p.id JOIN points pt ON t.point_id=pt.id "
                  "WHERE p.plan_date=? AND t.assignee_id=? AND p.status!='cancelled' "
@@ -935,10 +1291,12 @@ def plan_new():
             flash("执行人在该时间窗已有任务：%s，请调整时间或人员" % names)
             return redirect(url_for("plan_new"))
 
+        publish_now = request.form.get("submit_action") == "publish"
+        status = "published" if publish_now else "draft"
         plan_id = run(
             "INSERT INTO plans(name,plan_date,ptype,team_id,status,activity,"
             "created_by,created_at) VALUES(?,?,?,?,?,?,?,?)",
-            (name, plan_date, ptype, team_id, "draft", activity, u["id"], now_str()))
+            (name, plan_date, ptype, team_id, status, activity, u["id"], now_str()))
         seq = 0
         for pid in point_ids:
             seq += 1
@@ -950,18 +1308,34 @@ def plan_new():
                 "checklist) VALUES(?,?,?,?,?,?,?)",
                 (plan_id, pid, assignee_id, seq, window, "pending", checklist))
         if request.form.get("save_template"):
-            run("INSERT INTO plan_templates(name,ptype,team_id,assignee_id,point_ids,window,created_by,created_at) "
-                "VALUES(?,?,?,?,?,?,?,?)",
-                (name, ptype, team_id, assignee_id, ",".join(str(x) for x in point_ids),
-                 window, u["id"], now_str()))
-            flash("计划已保存为草稿，并保存为模板")
+            template_name = request.form.get("template_name", "").strip() or name
+            run("INSERT INTO plan_templates(name,plan_name,ptype,team_id,assignee_id,"
+                "point_ids,window,activity,created_by,created_at) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (template_name, name, ptype, team_id, assignee_id,
+                 ",".join(str(x) for x in point_ids), window, activity, u["id"], now_str()))
+        if publish_now:
+            notify_plan_tasks(plan_id, name)
+            flash("计划已直接发布，任务已下发")
         else:
             flash("计划已保存为草稿，请在计划列表发布")
-        return redirect(url_for("plans_list"))
+        return redirect(url_for("plans_list", saved=1))
 
     return render_template("plan_new.html", teams=teams, points=points,
-                           people=people, default_date=today_str(), templates=templates,
-                           selected=selected, selected_point_ids=selected_point_ids)
+                           people=people, default_date=default_date,
+                           default_start=default_start, default_end=default_end,
+                           selected=selected, selected_point_ids=selected_point_ids,
+                           selected_start=selected_start, selected_end=selected_end,
+                           templates=templates)
+
+
+def notify_plan_tasks(plan_id, plan_name):
+    for t in q("SELECT id, point_id, window FROM tasks WHERE plan_id=?", (plan_id,)):
+        pt = q1("SELECT name FROM points WHERE id=?", (t["point_id"],))
+        notify([q1("SELECT assignee_id FROM tasks WHERE id=?", (t["id"],))["assignee_id"]],
+               "plan", "新巡检任务：%s" % plan_name,
+               "%s（%s），请在移动端按时完成" % (pt["name"], t["window"]),
+               "task", t["id"])
 
 
 @app.route("/admin/plan/<int:plan_id>/cancel", methods=["GET", "POST"])
@@ -1037,6 +1411,11 @@ def plan_edit(plan_id):
         teams = q("SELECT * FROM teams WHERE id=? AND active=1", (u["team_id"],))
         points = q("SELECT * FROM points WHERE active=1 AND team_id=? ORDER BY code", (u["team_id"],))
         people = q("SELECT * FROM users WHERE role IN ('inspector','manager') AND active=1 AND team_id=? ORDER BY id", (u["team_id"],))
+    first = q1("SELECT assignee_id, window FROM tasks WHERE plan_id=? ORDER BY seq LIMIT 1", (plan_id,))
+    plan["assignee_id"] = first["assignee_id"] if first else None
+    win = parse_window(first["window"] if first else None) or (8 * 60 + 30, 11 * 60 + 30)
+    plan_start = "%02d:%02d" % (win[0] // 60, win[0] % 60)
+    plan_end = "%02d:%02d" % (win[1] // 60, win[1] % 60)
     if request.method == "POST":
         name = request.form.get("name", "").strip()
         plan_date = request.form.get("plan_date") or today_str()
@@ -1044,10 +1423,18 @@ def plan_edit(plan_id):
         team_id = request.form.get("team_id", type=int)
         assignee_id = request.form.get("assignee_id", type=int)
         point_ids = request.form.getlist("point_ids", type=int)
-        window = request.form.get("window", "08:30-11:30").strip()
+        start_time = request.form.get("start_time", "").strip()
+        end_time = request.form.get("end_time", "").strip()
+        window = request.form.get("window", "").strip()
+        if not window and start_time and end_time:
+            window = start_time + "-" + end_time
         activity = request.form.get("activity", "").strip() or None
         if not name or not team_id or not assignee_id or not point_ids or not parse_window(window):
             flash("请完整填写计划信息")
+            return redirect(url_for("plan_edit", plan_id=plan_id))
+        time_error = plan_time_error(plan_date, window)
+        if time_error:
+            flash(time_error)
             return redirect(url_for("plan_edit", plan_id=plan_id))
         assignee = q1("SELECT * FROM users WHERE id=? AND active=1", (assignee_id,))
         if not assignee or (assignee["team_id"] != team_id and assignee["role"] != "admin"):
@@ -1061,10 +1448,12 @@ def plan_edit(plan_id):
         if conflicts:
             flash("执行人在该时间窗已有任务，请调整")
             return redirect(url_for("plan_edit", plan_id=plan_id))
+        publish_now = request.form.get("submit_action") == "publish"
         db = get_db()
         try:
-            db.execute("UPDATE plans SET name=?, plan_date=?, ptype=?, team_id=?, activity=? WHERE id=?",
-                       (name, plan_date, ptype, team_id, activity, plan_id))
+            db.execute("UPDATE plans SET name=?, plan_date=?, ptype=?, team_id=?, activity=?, status=? WHERE id=?",
+                       (name, plan_date, ptype, team_id, activity,
+                        "published" if publish_now else "draft", plan_id))
             db.execute("DELETE FROM tasks WHERE plan_id=?", (plan_id,))
             for idx, pid in enumerate(point_ids, 1):
                 pt = q1("SELECT * FROM points WHERE id=?", (pid,))
@@ -1076,11 +1465,16 @@ def plan_edit(plan_id):
             db.rollback()
             flash("保存失败，请重试")
             return redirect(url_for("plan_edit", plan_id=plan_id))
-        flash("计划已更新")
-        return redirect(url_for("plans_list"))
+        if publish_now:
+            notify_plan_tasks(plan_id, name)
+            flash("计划已保存并发布，任务已下发")
+        else:
+            flash("计划已更新")
+        return redirect(url_for("plans_list", saved=1))
     existing_ids = [r["point_id"] for r in q("SELECT point_id FROM tasks WHERE plan_id=?", (plan_id,))]
     return render_template("plan_edit.html", plan=plan, teams=teams, points=points,
-                           people=people, point_ids=existing_ids)
+                           people=people, point_ids=existing_ids,
+                           plan_start=plan_start, plan_end=plan_end)
 
 
 @app.route("/admin/plan/<int:plan_id>/delete", methods=["POST"])
@@ -1112,6 +1506,11 @@ def plan_publish(plan_id):
         abort(404)
     if u["role"] == "manager" and plan["team_id"] != u["team_id"]:
         abort(403)
+    first = q1("SELECT window FROM tasks WHERE plan_id=? ORDER BY seq LIMIT 1", (plan_id,))
+    time_error = plan_time_error(plan["plan_date"], first["window"] if first else None)
+    if time_error:
+        flash("计划时间已过期，请先编辑时间后再发布")
+        return redirect(url_for("plan_edit", plan_id=plan_id))
     cur = get_db().execute("UPDATE plans SET status='published' WHERE id=? AND status='draft'", (plan_id,))
     get_db().commit()
     if cur.rowcount == 0:
@@ -1123,7 +1522,7 @@ def plan_publish(plan_id):
                    "%s（%s），请在移动端按时完成" % (t["point_name"], t["window"]),
                    "task", t["id"])
         flash("计划已发布，任务已下发")
-    return redirect(url_for("plans_list"))
+    return redirect(url_for("plans_list", saved=1))
 
 
 # ---------------------------------------------------------------------------
@@ -1254,8 +1653,17 @@ def inspector_home():
         "JOIN points pt ON h.point_id=pt.id WHERE h.assignee_id=? "
         "AND h.status IN ('processing','pending_verify') ORDER BY h.id DESC", (u["id"],))
     approved = sum(1 for t in tasks if t["status"] == "approved")
+    pending_tasks = [t for t in tasks if t["status"] == "pending"]
+    submitted_tasks = [t for t in tasks if t["status"] == "submitted"]
+    need_tasks = [t for t in tasks if t["status"] == "need_supplement"]
+    overdue_tasks = [t for t in tasks if t["status"] == "overdue"]
+    approved_tasks = [t for t in tasks if t["status"] == "approved"]
     return render_template("inspector_home.html", tasks=tasks, hazards=hazards,
-                           approved=approved, unapproved=len(tasks) - approved)
+                           approved=approved, unapproved=len(tasks) - approved,
+                           pending_tasks=pending_tasks, submitted_tasks=submitted_tasks,
+                           need_tasks=need_tasks, overdue_tasks=overdue_tasks,
+                           approved_tasks=approved_tasks,
+                           view=request.args.get("view", "all"))
 
 
 @app.route("/inspector/hazard/new", methods=["GET", "POST"])
@@ -1406,7 +1814,8 @@ def hazard_detail(hazard_id):
             due = (datetime.datetime.now() + datetime.timedelta(
                 hours=LEVEL_HOURS.get(h["level"], 24))).strftime("%Y-%m-%d %H:%M")
             cur = get_db().execute("UPDATE hazards SET status='processing', assignee_id=?, "
-                                   "assign_note=?, due_at=? WHERE id=? AND status='pending_assign'",
+                                   "assign_note=?, due_at=?, overdue_notified=0 "
+                                   "WHERE id=? AND status='pending_assign'",
                                    (assignee_id, note, due, hazard_id))
             get_db().commit()
             if cur.rowcount == 0:
@@ -1769,7 +2178,12 @@ def admin_rule_toggle(rule_id):
 @login_required("admin", "manager", "inspector")
 def notices():
     u = current_user()
-    items = q("SELECT * FROM notifications WHERE to_user=? ORDER BY id DESC", (u["id"],))
+    if u["role"] == "admin":
+        items = q("SELECT n.*, usr.name AS to_name FROM notifications n "
+                  "LEFT JOIN users usr ON n.to_user=usr.id "
+                  "WHERE n.important=1 ORDER BY n.id DESC")
+    else:
+        items = q("SELECT * FROM notifications WHERE to_user=? ORDER BY id DESC", (u["id"],))
     return render_template("notices.html", notices=items)
 
 
@@ -1777,7 +2191,10 @@ def notices():
 @login_required("admin", "manager", "inspector")
 def notice_open(notice_id):
     u = current_user()
-    n = q1("SELECT * FROM notifications WHERE id=? AND to_user=?", (notice_id, u["id"]))
+    if u["role"] == "admin":
+        n = q1("SELECT * FROM notifications WHERE id=? AND important=1", (notice_id,))
+    else:
+        n = q1("SELECT * FROM notifications WHERE id=? AND to_user=?", (notice_id, u["id"]))
     if not n:
         abort(404)
     run("UPDATE notifications SET read=1 WHERE id=?", (notice_id,))
@@ -1794,7 +2211,10 @@ def notice_open(notice_id):
 @login_required("admin", "manager", "inspector")
 def notices_read_all():
     u = current_user()
-    run("UPDATE notifications SET read=1 WHERE to_user=?", (u["id"],))
+    if u["role"] == "admin":
+        run("UPDATE notifications SET read=1 WHERE important=1")
+    else:
+        run("UPDATE notifications SET read=1 WHERE to_user=?", (u["id"],))
     flash("已全部标为已读")
     return redirect(url_for("notices"))
 
@@ -1941,13 +2361,579 @@ def staff_detail(user_id):
         abort(404)
     if viewer["role"] == "manager" and u["team_id"] != viewer["team_id"]:
         abort(403)
-    tasks = q("SELECT t.*, p.name AS plan_name, p.plan_date, pt.name AS point_name "
+    tasks = q("SELECT t.*, p.id AS plan_id, p.name AS plan_name, p.plan_date, "
+              "pt.name AS point_name, "
+              "(SELECT COUNT(*) FROM records r WHERE r.task_id=t.id) AS record_count, "
+              "(SELECT COUNT(*) FROM hazards h JOIN records r ON h.record_id=r.id "
+              " WHERE r.task_id=t.id) AS hazard_count "
               "FROM tasks t JOIN plans p ON t.plan_id=p.id JOIN points pt ON t.point_id=pt.id "
-              "WHERE t.assignee_id=? AND p.status='published' ORDER BY p.plan_date DESC, t.seq DESC LIMIT 50",
-              (user_id,))
+              "WHERE t.assignee_id=? AND p.status='published' "
+              "ORDER BY p.plan_date DESC, t.seq DESC LIMIT 100", (user_id,))
     today_tasks = [t for t in tasks if t["plan_date"] == today_str()]
     return render_template("staff_detail.html", u=u, tasks=tasks, today_tasks=today_tasks,
                            state=duty_state(today_tasks))
+
+
+
+@app.route("/tasks")
+@login_required("admin", "manager", "inspector")
+def task_list():
+    u = current_user()
+    status = request.args.get("status", "all")
+    where = []
+    params = []
+    if u["role"] == "inspector":
+        where.append("t.assignee_id=?")
+        params.append(u["id"])
+    elif u["role"] == "manager":
+        where.append("p.team_id=?")
+        params.append(u["team_id"])
+    sql = ("SELECT t.*, p.id AS plan_id, p.name AS plan_name, p.plan_date, "
+           "pt.name AS point_name, pt.area, usr.name AS assignee_name, "
+           "(SELECT COUNT(*) FROM records r WHERE r.task_id=t.id) AS record_count, "
+           "(SELECT COUNT(*) FROM hazards h JOIN records r ON h.record_id=r.id "
+           " WHERE r.task_id=t.id) AS hazard_count "
+           "FROM tasks t JOIN plans p ON t.plan_id=p.id "
+           "JOIN points pt ON t.point_id=pt.id "
+           "LEFT JOIN users usr ON t.assignee_id=usr.id ")
+    if where:
+        sql += "WHERE " + " AND ".join(where) + " "
+    sql += "ORDER BY p.plan_date DESC, t.seq DESC LIMIT 300"
+    tasks = q(sql, tuple(params))
+    if status in ("pending", "submitted", "need_supplement", "approved", "overdue"):
+        tasks = [t for t in tasks if t["status"] == status]
+    elif status == "review":
+        tasks = [t for t in tasks if t["status"] in ("submitted", "need_supplement")]
+    elif status == "all":
+        pass
+    else:
+        status = "all"
+    return render_template("task_list.html", tasks=tasks, status=status)
+
+
+@app.route("/tasks/<int:task_id>")
+@login_required("admin", "manager", "inspector")
+def task_detail(task_id):
+    u = current_user()
+    task = get_task(task_id)
+    if not task:
+        abort(404)
+    if u["role"] == "inspector" and task["assignee_id"] != u["id"]:
+        abort(403)
+    if u["role"] == "manager" and task["team_id"] != u["team_id"]:
+        abort(403)
+    records = q("SELECT r.*, usr.name AS submitter_name FROM records r "
+                "LEFT JOIN users usr ON r.submitter_id=usr.id "
+                "WHERE r.task_id=? ORDER BY r.id DESC", (task_id,))
+    hazards = q("SELECT h.*, pt.name AS point_name FROM hazards h "
+                "JOIN points pt ON h.point_id=pt.id "
+                "WHERE h.record_id IN (SELECT id FROM records WHERE task_id=?) "
+                "ORDER BY h.id DESC", (task_id,))
+    return render_template("task_detail.html", task=task, records=records, hazards=hazards)
+
+
+@app.route("/hazards")
+@login_required("admin", "manager", "inspector")
+def hazard_list():
+    u = current_user()
+    status = request.args.get("status", "open")
+    where = []
+    params = []
+    if u["role"] == "manager":
+        where.append("pt.team_id=?")
+        params.append(u["team_id"])
+    elif u["role"] == "inspector":
+        where.append("(h.assignee_id=? OR h.reporter_id=?)")
+        params.extend([u["id"], u["id"]])
+    if status == "open":
+        where.append("h.status!='closed'")
+    elif status == "overdue":
+        where.append("h.status!='closed' AND h.due_at IS NOT NULL AND h.due_at<?")
+        params.append(now_str())
+    elif status in ("pending_assign", "processing", "pending_verify", "closed"):
+        where.append("h.status=?")
+        params.append(status)
+    else:
+        status = "open"
+        where.append("h.status!='closed'")
+    sql = ("SELECT h.*, pt.name AS point_name, pt.area, usr.name AS assignee_name "
+           "FROM hazards h JOIN points pt ON h.point_id=pt.id "
+           "LEFT JOIN users usr ON h.assignee_id=usr.id ")
+    if where:
+        sql += "WHERE " + " AND ".join(where) + " "
+    sql += "ORDER BY h.id DESC LIMIT 300"
+    hazards = q(sql, tuple(params))
+    return render_template("hazard_list.html", hazards=hazards, status=status)
+
+
+@app.template_filter("map_link")
+def map_link(value):
+    m = re.search(r"坐标\s*([-0-9.]+)\s*,\s*([-0-9.]+)", value or "")
+    if not m:
+        return ""
+    lat, lng = m.group(1), m.group(2)
+    return "https://uri.amap.com/marker?position=%s,%s&name=%s&coordinate=wgs84&callnative=1" % (
+        lng, lat, "巡检位置")
+
+
+# ---------------------------------------------------------------------------
+# AI 助手
+# ---------------------------------------------------------------------------
+
+def ai_settings():
+    return (
+        os.environ.get("DASHSCOPE_API_KEY", "").strip(),
+        os.environ.get("DASHSCOPE_BASE_URL",
+                       "https://dashscope.aliyuncs.com/compatible-mode/v1").strip(),
+        os.environ.get("DASHSCOPE_MODEL", "qwen4-max").strip(),
+    )
+
+
+def ai_configured():
+    return bool(ai_settings()[0])
+
+
+def ai_chat(messages, max_tokens=700, temperature=0.2):
+    key, base_url, model = ai_settings()
+    if not key:
+        raise RuntimeError("AI 服务尚未配置")
+    try:
+        from openai import OpenAI
+    except ImportError:
+        raise RuntimeError("AI 依赖未安装，请安装 openai")
+    try:
+        client = OpenAI(api_key=key, base_url=base_url, timeout=40)
+        resp = client.chat.completions.create(
+            model=model, messages=messages,
+            max_tokens=max_tokens, temperature=temperature,
+        )
+        content = (resp.choices[0].message.content or "").strip()
+    except Exception as exc:
+        raise RuntimeError("AI 服务暂时不可用，请稍后再试") from exc
+    if not content:
+        raise RuntimeError("AI 没有返回内容，请换一种问法")
+    return content
+
+
+def ai_log(u, question, action):
+    try:
+        run("INSERT INTO assistant_logs(user_id,team_id,question,action,created_at) "
+            "VALUES(?,?,?,?,?)", (u["id"], u["team_id"], (question or "")[:1000],
+                                   action, now_str()))
+    except sqlite3.DatabaseError:
+        pass
+
+
+def ai_scope_context(u):
+    today = today_str()
+    lines = [
+        "当前日期：%s" % today,
+        "当前用户：%s（角色：%s，队伍：%s）" % (
+            u["name"], ROLE.get(u["role"], u["role"]), u["team_name"] or "无"),
+    ]
+    if u["role"] == "inspector":
+        tasks = q("SELECT t.id,t.status,t.window,pt.name AS point_name,p.plan_date,p.name AS plan_name "
+                  "FROM tasks t JOIN plans p ON t.plan_id=p.id "
+                  "JOIN points pt ON t.point_id=pt.id "
+                  "WHERE t.assignee_id=? AND p.status='published' "
+                  "ORDER BY p.plan_date DESC,t.seq LIMIT 20", (u["id"],))
+        hazards = q("SELECT h.id,h.hazard_no,h.description,h.status,pt.name AS point_name "
+                    "FROM hazards h JOIN points pt ON h.point_id=pt.id "
+                    "WHERE h.assignee_id=? OR h.reporter_id=? "
+                    "ORDER BY h.id DESC LIMIT 10", (u["id"], u["id"]))
+        lines.append("我的任务：")
+        lines.extend("- 任务%s：%s，%s，%s，%s，计划=%s" % (
+            t["id"], t["point_name"], t["plan_date"], t["window"],
+            TASK_STATUS.get(t["status"], t["status"]), t["plan_name"]) for t in tasks) if tasks else lines.append("- 暂无任务")
+        lines.append("我的隐患：")
+        lines.extend("- 隐患%s：%s，%s，%s" % (
+            h["hazard_no"], h["point_name"], h["description"],
+            HAZARD_STATUS.get(h["status"], h["status"])) for h in hazards) if hazards else lines.append("- 暂无隐患")
+    elif u["role"] == "manager":
+        m = metrics(today, today, u["team_id"])
+        tasks = q("SELECT t.id,t.status,t.window,pt.name AS point_name,p.plan_date,"
+                  "p.name AS plan_name,usr.name AS assignee_name FROM tasks t "
+                  "JOIN plans p ON t.plan_id=p.id "
+                  "JOIN points pt ON t.point_id=pt.id LEFT JOIN users usr ON t.assignee_id=usr.id "
+                  "WHERE p.team_id=? AND p.status='published' "
+                  "ORDER BY p.plan_date DESC,t.seq LIMIT 25", (u["team_id"],))
+        hazards = q("SELECT h.id,h.hazard_no,h.description,h.status,pt.name AS point_name "
+                    "FROM hazards h JOIN points pt ON h.point_id=pt.id "
+                    "WHERE pt.team_id=? ORDER BY h.id DESC LIMIT 15", (u["team_id"],))
+        lines.append("本队今日统计：任务%s，已提交%s，已通过%s，新增隐患%s，关闭隐患%s" % (
+            m["total"], m["submitted"], m["approved"], m["new_hazards"], m["closed_hazards"]))
+        lines.append("本队任务：")
+        lines.extend("- 任务%s：%s，%s，%s，%s，计划=%s，执行人%s" % (
+            t["id"], t["point_name"], t["plan_date"], t["window"],
+            TASK_STATUS.get(t["status"], t["status"]), t["plan_name"],
+            t["assignee_name"] or "未分配") for t in tasks) if tasks else lines.append("- 暂无任务")
+        staff = q("SELECT usr.id,usr.name,usr.role,tm.name AS team_name,"
+                  "COUNT(p.id) AS today_tasks FROM users usr "
+                  "LEFT JOIN teams tm ON usr.team_id=tm.id "
+                  "LEFT JOIN tasks t ON t.assignee_id=usr.id "
+                  "LEFT JOIN plans p ON t.plan_id=p.id AND p.status='published' "
+                  "AND p.plan_date=? WHERE usr.team_id=? AND usr.active=1 "
+                  "GROUP BY usr.id ORDER BY usr.id", (today, u["team_id"]))
+        lines.append("本队人员今日任务数：")
+        lines.extend("- %s（%s）：%s 个任务" % (
+            x["name"], ROLE.get(x["role"], x["role"]), x["today_tasks"])
+            for x in staff) if staff else lines.append("- 暂无人员")
+        plans = q("SELECT p.id,p.name,p.plan_date,p.status,COUNT(t.id) AS task_count "
+                  "FROM plans p LEFT JOIN tasks t ON t.plan_id=p.id "
+                  "WHERE p.team_id=? AND p.plan_date>=? GROUP BY p.id "
+                  "ORDER BY p.plan_date,p.id LIMIT 15", (u["team_id"], today))
+        lines.append("本队近期计划：")
+        lines.extend("- 计划%s：%s，%s，%s，任务%s" % (
+            p["id"], p["name"], p["plan_date"], p["status"], p["task_count"])
+            for p in plans) if plans else lines.append("- 暂无计划")
+        lines.append("本队隐患：")
+        lines.extend("- 隐患%s：%s，%s，%s" % (
+            h["hazard_no"], h["point_name"], h["description"],
+            HAZARD_STATUS.get(h["status"], h["status"])) for h in hazards) if hazards else lines.append("- 暂无隐患")
+    else:
+        m = metrics(today, today)
+        teams = q("SELECT t.name,COUNT(p.id) c FROM teams t LEFT JOIN points p ON p.team_id=t.id "
+                  "GROUP BY t.id ORDER BY t.id")
+        hazards = q("SELECT h.hazard_no,h.description,h.status,pt.name AS point_name "
+                    "FROM hazards h JOIN points pt ON h.point_id=pt.id "
+                    "ORDER BY h.id DESC LIMIT 15")
+        staff = q("SELECT usr.id,usr.name,usr.role,tm.name AS team_name,"
+                  "COUNT(p.id) AS today_tasks FROM users usr "
+                  "LEFT JOIN teams tm ON usr.team_id=tm.id "
+                  "LEFT JOIN tasks t ON t.assignee_id=usr.id "
+                  "LEFT JOIN plans p ON t.plan_id=p.id AND p.status='published' "
+                  "AND p.plan_date=? WHERE usr.active=1 "
+                  "GROUP BY usr.id ORDER BY usr.team_id,usr.id LIMIT 50", (today,))
+        lines.append("人员今日任务数：")
+        lines.extend("- %s（%s）：%s 个任务" % (
+            x["name"], ROLE.get(x["role"], x["role"]), x["today_tasks"])
+            for x in staff) if staff else lines.append("- 暂无人员")
+        plans = q("SELECT p.id,p.name,p.plan_date,p.status,tm.name AS team_name,"
+                  "COUNT(t.id) AS task_count FROM plans p LEFT JOIN teams tm ON p.team_id=tm.id "
+                  "LEFT JOIN tasks t ON t.plan_id=p.id "
+                  "WHERE p.plan_date>=? GROUP BY p.id ORDER BY p.plan_date,p.id LIMIT 15",
+                  (today,))
+        lines.append("全局今日统计：任务%s，已提交%s，已通过%s，新增隐患%s，关闭隐患%s" % (
+            m["total"], m["submitted"], m["approved"], m["new_hazards"], m["closed_hazards"]))
+        lines.append("队伍点位：" + "；".join("%s（%s个点位）" % (t["name"], t["c"]) for t in teams))
+        lines.append("近期计划：")
+        lines.extend("- 计划%s：%s，%s，%s，任务%s" % (
+            p["id"], p["name"], p["plan_date"], p["team_name"] or "—", p["task_count"])
+            for p in plans) if plans else lines.append("- 暂无计划")
+        lines.append("最近隐患：")
+        lines.extend("- %s：%s，%s，%s" % (
+            h["hazard_no"], h["point_name"], h["description"],
+            HAZARD_STATUS.get(h["status"], h["status"])) for h in hazards) if hazards else lines.append("- 暂无隐患")
+    rules = q("SELECT category,keywords,level,tip FROM rules WHERE active=1 LIMIT 20")
+    if rules:
+        lines.append("系统规则：")
+        for r in rules:
+            lines.append("- %s：%s；等级=%s；提示=%s" % (
+                r["category"], r["keywords"], LEVEL.get(r["level"], r["level"]), r["tip"]))
+    return "\n".join(lines)
+
+
+def ai_system_prompt(context):
+    return (
+        "你是校园安全智能巡检系统的 AI 助手。只依据下面提供的当前用户数据、"
+        "系统规则和对话内容回答；不得编造不存在的任务、隐患、数字或制度。"
+        "只能回答当前用户权限范围内的数据；如果用户询问其他队伍或管理员数据，"
+        "明确说明无权查看。统计数字必须来自上下文，不能自行计算或猜测。"
+        "回答使用简洁中文，可以给出页面操作步骤。不要展示推理过程，不要输出 JSON。\n\n"
+        + context
+    )
+
+
+def ai_plan_scope(u):
+    if u["role"] == "admin":
+        teams = q("SELECT * FROM teams WHERE active=1 ORDER BY code")
+        points = q("SELECT * FROM points WHERE active=1 ORDER BY team_id,code")
+        people = q("SELECT * FROM users WHERE role IN ('inspector','manager') "
+                   "AND active=1 ORDER BY team_id,id")
+    else:
+        teams = q("SELECT * FROM teams WHERE id=? AND active=1", (u["team_id"],))
+        points = q("SELECT * FROM points WHERE active=1 AND team_id=? ORDER BY code",
+                   (u["team_id"],))
+        people = q("SELECT * FROM users WHERE role IN ('inspector','manager') "
+                   "AND active=1 AND team_id=? ORDER BY id", (u["team_id"],))
+    return teams, points, people
+
+
+def ai_plan_prompt(u):
+    teams, points, people = ai_plan_scope(u)
+    today = datetime.date.today()
+    tomorrow = today + datetime.timedelta(days=1)
+    team_text = "；".join("%s=%s" % (t["id"], t["name"]) for t in teams)
+    point_text = "；".join("%s=%s/%s" % (p["id"], p["code"], p["name"]) for p in points)
+    people_text = "；".join("%s=%s" % (p["id"], p["name"]) for p in people)
+    return (
+        "你是巡检计划解析器。今天是 %s，明天是 %s。"
+        "把用户的计划请求解析为 JSON，只输出 JSON，不要 markdown。"
+        "字段：action 固定为 plan_draft；name 计划名称；plan_date 格式 YYYY-MM-DD；"
+        "ptype 固定 daily；team_id 整数；assignee_id 整数；window 格式 HH:MM-HH:MM；"
+        "point_ids 整数数组；activity 字符串或 null；clarification 字符串，"
+        "缺少关键信息时填写需要向用户确认的内容。"
+        "只能使用下面列出的 ID，不能编造 ID。"
+        "可用队伍：%s。可用点位：%s。可用人员：%s。"
+        "如果用户说“明天”，使用 %s；如果点位或人员不明确，不要猜，写入 clarification。"
+        "计划日期不能早于今天；如果是今天，开始时间必须晚于当前时间。"
+        % (today.isoformat(), tomorrow.isoformat(), team_text, point_text, people_text,
+           tomorrow.isoformat())
+    )
+
+
+def ai_parse_json(text):
+    text = text.strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*", "", text)
+        text = re.sub(r"\s*```$", "", text)
+    start = text.find("{")
+    end = text.rfind("}")
+    if start < 0 or end <= start:
+        return None
+    try:
+        return json.loads(text[start:end + 1])
+    except (ValueError, TypeError):
+        return None
+
+
+def normalize_plan_payload(u, data):
+    if not isinstance(data, dict):
+        return None, "计划信息为空"
+    try:
+        team_id = int(data.get("team_id")) if data.get("team_id") is not None else 0
+        assignee_id = int(data.get("assignee_id")) if data.get("assignee_id") is not None else 0
+    except (TypeError, ValueError):
+        return None, "队伍或执行人格式不正确"
+    plan_date = str(data.get("plan_date") or "").strip()
+    try:
+        datetime.date.fromisoformat(plan_date)
+    except ValueError:
+        return None, "请说明计划日期，例如 2026-12-17"
+    window = str(data.get("window") or "").strip()
+    if not parse_window(window):
+        return None, "请说明时间窗，例如 08:30-11:30"
+    time_error = plan_time_error(plan_date, window)
+    if time_error:
+        return None, time_error
+    ptype = str(data.get("ptype") or "daily")
+    if ptype not in PLAN_TYPE:
+        ptype = "daily"
+    team = q1("SELECT * FROM teams WHERE id=? AND active=1", (team_id,))
+    if not team:
+        return None, "请说明要安排哪个队伍"
+    if u["role"] == "manager" and team_id != u["team_id"]:
+        return None, "你只能给本队安排计划"
+    assignee = q1("SELECT * FROM users WHERE id=? AND active=1", (assignee_id,))
+    if not assignee or (assignee["team_id"] != team_id and assignee["role"] != "admin"):
+        return None, "请选择属于该队伍的有效执行人"
+    point_ids = data.get("point_ids") or []
+    if isinstance(point_ids, str):
+        point_ids = [x.strip() for x in point_ids.split(",") if x.strip()]
+    try:
+        point_ids = list(dict.fromkeys(int(x) for x in point_ids))
+    except (TypeError, ValueError):
+        return None, "点位格式不正确"
+    if not point_ids:
+        return None, "请说明要检查哪些点位"
+    points = []
+    for pid in point_ids:
+        p = q1("SELECT * FROM points WHERE id=? AND active=1", (pid,))
+        if not p or p["team_id"] != team_id:
+            return None, "有点位不属于所选队伍，请重新选择"
+        points.append(p)
+    name = str(data.get("name") or "").strip() or (plan_date + " 巡检计划")
+    activity = str(data.get("activity") or "").strip() or None
+    return {
+        "name": name, "plan_date": plan_date, "ptype": ptype,
+        "team_id": team_id, "assignee_id": assignee_id,
+        "window": window, "point_ids": [p["id"] for p in points],
+        "activity": activity, "team_name": team["name"],
+        "assignee_name": assignee["name"],
+        "point_names": [p["name"] for p in points],
+    }, None
+
+
+def plan_conflict_rows(plan_date, assignee_id, window):
+    if not parse_window(window):
+        return []
+    rows = q("SELECT t.window, pt.name AS point_name FROM tasks t "
+             "JOIN plans p ON t.plan_id=p.id JOIN points pt ON t.point_id=pt.id "
+             "WHERE p.plan_date=? AND t.assignee_id=? "
+             "AND p.status!='cancelled' AND t.status!='cancelled'",
+             (plan_date, assignee_id))
+    return [r for r in rows if windows_overlap(r["window"], window)]
+
+
+def ai_plan_preview(u, message, base_plan=None):
+    if any(k in message for k in ("每天", "每周", "周期", "长期", "工作日")):
+        return {"reply": "第一版只支持单日计划；周期计划请先指定一个具体日期。",
+                "plan_preview": None}
+    prompt = ai_plan_prompt(u)
+    if base_plan:
+        prompt += ("当前计划如下，请以它为基础只修改用户要求的部分，未修改字段保持不变："
+                   + json.dumps(base_plan, ensure_ascii=False))
+    answer = ai_chat([
+        {"role": "system", "content": prompt},
+        {"role": "user", "content": message[:1000]},
+    ], max_tokens=800, temperature=0)
+    data = ai_parse_json(answer)
+    if not data:
+        return {"reply": "我没有理解这个计划请求，请说明日期、队伍、执行人、时间窗和点位。",
+                "plan_preview": None}
+    if data.get("clarification"):
+        return {"reply": str(data["clarification"]), "plan_preview": None}
+    payload, error = normalize_plan_payload(u, data)
+    if error:
+        return {"reply": error, "plan_preview": None}
+    conflicts = plan_conflict_rows(payload["plan_date"], payload["assignee_id"], payload["window"])
+    warnings = list(dict.fromkeys(
+        "%s（%s）" % (r["point_name"], r["window"]) for r in conflicts))
+    reply = "我整理了一份计划预览，请确认后再发布。"
+    if warnings:
+        reply += " 执行人在该时间窗已有任务：" + "、".join(warnings)
+    return {
+        "reply": reply,
+        "plan_preview": {
+            "payload": {k: payload[k] for k in (
+                "name", "plan_date", "ptype", "team_id", "assignee_id",
+                "window", "point_ids", "activity")},
+            "name": payload["name"],
+            "plan_date": payload["plan_date"],
+            "ptype": PLAN_TYPE.get(payload["ptype"], payload["ptype"]),
+            "team_name": payload["team_name"],
+            "assignee_name": payload["assignee_name"],
+            "window": payload["window"],
+            "point_names": payload["point_names"],
+            "activity": payload["activity"],
+            "warnings": warnings,
+        },
+    }
+
+
+def create_ai_plan(u, payload):
+    db = get_db()
+    try:
+        cur = db.execute(
+            "INSERT INTO plans(name,plan_date,ptype,team_id,status,activity,"
+            "created_by,created_at) VALUES(?,?,?,?,?,?,?,?)",
+            (payload["name"], payload["plan_date"], payload["ptype"], payload["team_id"],
+             "published", payload["activity"], u["id"], now_str()))
+        plan_id = cur.lastrowid
+        for seq, pid in enumerate(payload["point_ids"], 1):
+            p = q1("SELECT * FROM points WHERE id=?", (pid,))
+            checklist = "；".join(
+                x["name"] for x in q("SELECT name FROM check_items WHERE ptype=?",
+                                     (p["ptype"],))) or "现场检查"
+            db.execute("INSERT INTO tasks(plan_id,point_id,assignee_id,seq,window,status,"
+                       "checklist) VALUES(?,?,?,?,?,?,?)",
+                       (plan_id, pid, payload["assignee_id"], seq,
+                        payload["window"], "pending", checklist))
+        db.commit()
+    except sqlite3.DatabaseError:
+        db.rollback()
+        raise
+    for t in q("SELECT id, point_id FROM tasks WHERE plan_id=?", (plan_id,)):
+        pt = q1("SELECT name FROM points WHERE id=?", (t["point_id"],))
+        notify([payload["assignee_id"]], "plan", "新巡检任务：%s" % payload["name"],
+               "%s（%s），请在移动端按时完成" % (pt["name"], payload["window"]),
+               "task", t["id"])
+    return plan_id
+
+
+@app.route("/assistant")
+@login_required("admin", "manager", "inspector")
+def assistant():
+    return render_template("assistant.html", ai_ready=ai_configured())
+
+
+def assistant_links(u, message):
+    links = []
+    if "任务" in message:
+        links.append({"label": "打开任务列表", "url": url_for("task_list", status="all")})
+    if "计划" in message and u["role"] in ("admin", "manager"):
+        links.append({"label": "打开计划列表", "url": url_for("plans_list")})
+    if "隐患" in message:
+        links.append({"label": "打开隐患列表", "url": url_for("hazard_list", status="open")})
+    if ("员工" in message or "人员" in message) and u["role"] in ("admin", "manager"):
+        endpoint = "admin_staff" if u["role"] == "admin" else "manager_staff"
+        links.append({"label": "打开员工页面", "url": url_for(endpoint)})
+    if "统计" in message and u["role"] in ("admin", "manager"):
+        links.append({"label": "打开统计页面", "url": url_for("stats")})
+    seen = set()
+    return [x for x in links if not (x["url"] in seen or seen.add(x["url"]))]
+
+
+@app.route("/api/assistant/chat", methods=["POST"])
+@login_required("admin", "manager", "inspector")
+def assistant_chat():
+    u = current_user()
+    if not ai_configured():
+        return jsonify({"error": "AI 助手尚未配置，请联系管理员"}), 503
+    data = request.get_json(silent=True) or {}
+    message = str(data.get("message") or "").strip()
+    if not message:
+        return jsonify({"error": "请输入问题"}), 400
+    if len(message) > 2000:
+        return jsonify({"error": "问题太长，请精简后再试"}), 400
+    try:
+        plan_context = data.get("plan_context")
+        modify_plan = bool(plan_context) and any(
+            k in message for k in ("改", "换", "调整", "修改", "提前", "推迟"))
+        if any(k in message for k in ("安排", "排班", "部署", "创建计划", "生成计划", "新增计划")) or modify_plan:
+            if u["role"] not in ("admin", "manager"):
+                reply = "只有管理员和巡检负责人可以创建计划，巡检员可以查询自己的任务。"
+                ai_log(u, message, "plan_denied")
+                return jsonify({"reply": reply, "plan_preview": None})
+            result = ai_plan_preview(u, message, plan_context if modify_plan else None)
+            ai_log(u, message, "plan_modify" if modify_plan else "plan_preview")
+            return jsonify(result)
+        history = data.get("history") or []
+        clean = []
+        for item in history[-8:]:
+            if not isinstance(item, dict):
+                continue
+            role = item.get("role")
+            content = str(item.get("content") or "").strip()
+            if role in ("user", "assistant") and content:
+                clean.append({"role": role, "content": content[:1500]})
+        messages = [
+            {"role": "system", "content": ai_system_prompt(ai_scope_context(u))},
+            *clean,
+            {"role": "user", "content": message},
+        ]
+        reply = ai_chat(messages, max_tokens=700, temperature=0.2)
+        ai_log(u, message, "chat")
+        return jsonify({"reply": reply, "plan_preview": None,
+                        "links": assistant_links(u, message)})
+    except RuntimeError as exc:
+        return jsonify({"error": str(exc)}), 502
+    except sqlite3.DatabaseError:
+        return jsonify({"error": "数据库暂时不可用"}), 500
+
+
+@app.route("/api/assistant/plan/confirm", methods=["POST"])
+@login_required("admin", "manager")
+def assistant_plan_confirm():
+    u = current_user()
+    data = request.get_json(silent=True) or {}
+    payload, error = normalize_plan_payload(u, data.get("plan"))
+    if error:
+        return jsonify({"error": error}), 400
+    conflicts = plan_conflict_rows(payload["plan_date"], payload["assignee_id"], payload["window"])
+    if conflicts:
+        names = "、".join("%s（%s）" % (r["point_name"], r["window"]) for r in conflicts)
+        return jsonify({"error": "执行人时间冲突：" + names}), 409
+    try:
+        plan_id = create_ai_plan(u, payload)
+    except sqlite3.DatabaseError:
+        return jsonify({"error": "保存计划失败，请重试"}), 500
+    ai_log(u, "发布 AI 计划：%s" % payload["name"], "plan_publish")
+    return jsonify({
+        "reply": "计划已发布，任务已下发给 %s。" % payload["assignee_name"],
+        "links": [{"label": "查看计划详情",
+                   "url": url_for("plan_detail", plan_id=plan_id)}],
+    })
 
 
 @app.route("/api/version")

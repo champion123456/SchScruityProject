@@ -28,9 +28,10 @@
     {% else %}
       <a href="{{ url_for('inspector_home') }}">我的任务</a>
     {% endif %}
+    <a href="{{ url_for('assistant') }}">AI助手</a>
     <a href="{{ url_for('notices') }}">通知{% if unread_notices %} <span class="badge urgent">{{ unread_notices }}</span>{% endif %}</a>
   </nav>
-  <div class="who">{{ user.name }} · {{ ROLE[user.role] }}{% if user.team_name %} · {{ user.team_name }}{% endif %}<a href="{{ url_for('change_password') }}">修改密码</a><a href="{{ url_for('logout') }}">退出</a></div>
+  <div class="who">{{ user.name }} · {{ ROLE[user.role] }}{% if user.team_name %} · {{ user.team_name }}{% endif %}<a href="#" id="refreshNow">刷新</a><a href="{{ url_for('change_password') }}">修改密码</a><a href="{{ url_for('logout') }}">退出</a></div>
 </header>
 {% endif %}
 <main class="{% block main_class %}{% endblock %}">
@@ -40,18 +41,36 @@
   {% block content %}{% endblock %}
 </main>
 {% if user %}
+<a class="ai-fab" href="{{ url_for('assistant') }}">AI 助手</a>
+{% endif %}
+{% if user %}
 <script>
 (function () {
   var autoPaths = ['/admin', '/manager', '/inspector', '/stats'];
-  var path = window.location.pathname;
+  var path = (window.location.pathname || '/').replace(/\/+$/, '') || '/';
   var auto = autoPaths.indexOf(path) >= 0;
   var initial = null;
   var banner = null;
+  var lastForced = Date.now();
+  var reloading = false;
+
+  var refreshNow = document.getElementById('refreshNow');
+  if (refreshNow) {
+    refreshNow.addEventListener('click', function (event) {
+      event.preventDefault();
+      window.location.reload();
+    });
+  }
+
+  function editing() {
+    var el = document.activeElement;
+    return !!(el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT'));
+  }
 
   function showBanner() {
     if (banner) return;
     banner = document.createElement('div');
-    banner.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:9999;background:#0b3d6b;color:#fff;padding:12px 16px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.2);font-size:13px;cursor:pointer';
+    banner.style.cssText = 'position:fixed;right:20px;bottom:80px;z-index:9999;background:#0b3d6b;color:#fff;padding:12px 16px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.2);font-size:13px;cursor:pointer';
     banner.textContent = '数据有更新，点击刷新';
     banner.onclick = function () { window.location.reload(); };
     document.body.appendChild(banner);
@@ -67,16 +86,26 @@
         if (!d || !d.version) return;
         if (initial === null) { initial = d.version; return; }
         if (d.version !== initial) {
-          var el = document.activeElement;
-          var editing = el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT');
-          if (auto && !editing) { window.location.reload(); }
-          else { showBanner(); }
+          if (auto && !editing()) {
+            reloading = true;
+            window.location.reload();
+          } else {
+            showBanner();
+          }
           initial = d.version;
         }
       })
       .catch(function () {});
   }
   setTimeout(function () { poll(); setInterval(poll, 15000); }, 2000);
+
+  setInterval(function () {
+    if (!auto || reloading || document.hidden || editing()) return;
+    if (Date.now() - lastForced >= 30000) {
+      reloading = true;
+      window.location.reload();
+    }
+  }, 5000);
 })();
 </script>
 {% endif %}

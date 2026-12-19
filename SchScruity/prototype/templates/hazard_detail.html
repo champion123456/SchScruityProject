@@ -9,7 +9,7 @@
     <h3>{{ h.hazard_no }} · {{ h.point_name }}</h3>
     <span>
       <span class="badge {{ h.status }}">{{ HAZARD_STATUS[h.status] }}</span>
-      {% if overdue %}<span class="badge urgent">超时</span>{% endif %}
+      {% if overdue %}<span class="badge urgent">已超时</span>{% endif %}
     </span>
   </div>
   <div class="meta">

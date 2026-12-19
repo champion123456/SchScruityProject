@@ -14,13 +14,13 @@
   </div>
 </form>
 <div class="card">
-  <table>
+  <table class="plan-table">
     <tr>
       <th>计划</th><th>日期</th><th>类型</th><th>队伍</th><th>任务数</th><th>状态</th><th></th>
     </tr>
     {% for p in plans %}
-    <tr>
-      <td>{{ p.name }}{% if p.activity %}<div class="small muted">活动：{{ p.activity }}</div>{% endif %}
+    <tr class="clickable-row" data-href="{{ url_for('plan_detail', plan_id=p.id) }}">
+      <td><a href="{{ url_for('plan_detail', plan_id=p.id) }}">{{ p.name }}</a>{% if p.activity %}<div class="small muted">活动：{{ p.activity }}</div>{% endif %}
         {% if p.cancel_reason %}<div class="small muted">取消原因：{{ p.cancel_reason }}</div>{% endif %}</td>
       <td>{{ p.plan_date }}</td>
       <td>{{ PLAN_TYPE[p.ptype] }}</td>
@@ -55,4 +55,19 @@
     {% endfor %}
   </table>
 </div>
+<script>
+(function () {
+  if (new URLSearchParams(location.search).get('saved') === '1') {
+    Object.keys(localStorage).filter(function (k) {
+      return k.indexOf('campus-plan-') === 0;
+    }).forEach(function (k) { localStorage.removeItem(k); });
+  }
+  document.querySelectorAll('.clickable-row').forEach(function (row) {
+    row.addEventListener('click', function (event) {
+      if (event.target.closest('a,button,form')) return;
+      location.href = row.dataset.href;
+    });
+  });
+})();
+</script>
 {% endblock %}

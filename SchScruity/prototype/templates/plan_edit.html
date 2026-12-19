@@ -2,7 +2,7 @@
 {% block title %}编辑计划 - 校园安全智能巡检{% endblock %}
 {% block content %}
 <h1>编辑计划</h1>
-<form method="post" class="card">
+<form method="post" class="card" id="planForm" data-draft-key="campus-plan-edit-{{ plan.id }}">
   <label class="field"><span>计划名称</span>
     <input type="text" name="name" value="{{ plan.name }}" required>
   </label>
@@ -26,11 +26,14 @@
       </select>
     </label>
     <label class="field"><span>时间窗</span>
-      <select name="window">
-        {% set std = ['06:00-08:00','08:00-10:00','08:30-11:30','10:00-12:00','12:00-14:00','14:00-16:00','16:00-18:00','18:00-20:00','20:00-22:00'] %}
-        {% if plan.window not in std %}<option value="{{ plan.window }}" selected>{{ plan.window }}</option>{% endif %}
-        {% for w in std %}<option value="{{ w }}" {% if plan.window == w %}selected{% endif %}>{{ w }}</option>{% endfor %}
-      </select>
+      <div class="time-range" data-start="{{ plan_start }}" data-end="{{ plan_end }}">
+        <input type="text" name="window" class="time-range-input" value="{{ plan_start }}-{{ plan_end }}" readonly required>
+        <div class="time-picker">
+          <label>开始 <input type="time" class="time-picker-start" value="{{ plan_start }}"></label>
+          <label>结束 <input type="time" class="time-picker-end" value="{{ plan_end }}"></label>
+          <button type="button" class="btn small time-picker-ok">确定</button>
+        </div>
+      </div>
     </label>
     <label class="field"><span>活动标识（重大活动填写）</span>
       <input type="text" name="activity" value="{{ plan.activity or '' }}" placeholder="例如：校运动会保障">
@@ -46,8 +49,96 @@
     {% endfor %}
   </div>
   <div class="actions">
-    <button class="btn" type="submit">保存修改</button>
-    <a class="btn ghost" href="{{ url_for('plan_detail', plan_id=plan.id) }}">返回</a>
+    <button class="btn" type="submit" name="submit_action" value="draft">保存草稿</button>
+    <button class="btn" type="submit" name="submit_action" value="publish">保存并发布</button>
+    <a class="btn ghost" href="{{ url_for('plan_detail', plan_id=plan.id) }}" data-clear-plan-draft>返回</a>
   </div>
+  <p class="hint">计划开始时间必须晚于当前时间；草稿会保留当前填写内容。</p>
 </form>
+
+<script>
+(function () {
+  document.querySelectorAll('.time-range').forEach(function (box) {
+    var input = box.querySelector('.time-range-input');
+    var start = box.querySelector('.time-picker-start');
+    var end = box.querySelector('.time-picker-end');
+    function sync() {
+      if (!start.value || !end.value) return;
+      input.value = start.value + '-' + end.value;
+      input.dispatchEvent(new Event('input', {bubbles: true}));
+    }
+    function open() {
+      var parts = (input.value || '').split('-');
+      if (parts.length === 2) { start.value = parts[0]; end.value = parts[1]; }
+      box.classList.add('open');
+      start.focus();
+    }
+    input.addEventListener('click', open);
+    input.addEventListener('focus', open);
+    start.addEventListener('change', sync);
+    end.addEventListener('change', sync);
+    box.querySelector('.time-picker-ok').addEventListener('click', function () {
+      if (start.value >= end.value) {
+        alert('结束时间必须晚于开始时间');
+        return;
+      }
+      sync();
+      box.classList.remove('open');
+    });
+    input.addEventListener('input', function () {
+      var parts = (input.value || '').split('-');
+      if (parts.length === 2) { start.value = parts[0]; end.value = parts[1]; }
+    });
+    document.addEventListener('click', function (event) {
+      if (!box.contains(event.target)) box.classList.remove('open');
+    });
+  });
+})();
+</script>
+
+<script>
+(function () {
+  var form = document.getElementById('planForm');
+  if (!form) return;
+  var key = form.dataset.draftKey;
+  var saved = null;
+  try { saved = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { saved = null; }
+  if (saved && Date.now() - (saved.time || 0) < 24 * 3600 * 1000) {
+    var data = saved.data || {};
+    Object.keys(data).forEach(function (name) {
+      var els = form.querySelectorAll('[name="' + name + '"]');
+      if (!els.length) return;
+      if (els[0].type === 'checkbox') {
+        els.forEach(function (el) { el.checked = !!(data[name] && data[name][el.value]); });
+      } else {
+        els[0].value = data[name];
+      }
+    });
+    form.querySelectorAll('.time-range-input').forEach(function (el) {
+      el.dispatchEvent(new Event('input', {bubbles: true}));
+    });
+    var hint = document.createElement('p');
+    hint.className = 'hint';
+    hint.textContent = '已恢复上次未提交的修改。';
+    form.appendChild(hint);
+  }
+  function save() {
+    var data = {};
+    form.querySelectorAll('input,select,textarea').forEach(function (el) {
+      if (!el.name) return;
+      if (el.type === 'checkbox') {
+        data[el.name] = data[el.name] || {};
+        data[el.name][el.value] = el.checked;
+      } else {
+        data[el.name] = el.value;
+      }
+    });
+    try { localStorage.setItem(key, JSON.stringify({time: Date.now(), data: data})); } catch (e) {}
+  }
+  form.addEventListener('input', save);
+  form.addEventListener('change', save);
+  var back = form.querySelector('[data-clear-plan-draft]');
+  if (back) back.addEventListener('click', function () { localStorage.removeItem(key); });
+})();
+</script>
 {% endblock %}

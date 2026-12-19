@@ -223,3 +223,85 @@ certbot --nginx -d your-domain.example.com
 - 性能、并发、备份恢复、等保等非功能项不在原型范围
 
 这些是后续按方案实施时要补齐的部分。
+## AI 助手（百炼 OpenAI 兼容）
+
+AI 助手使用阿里云百炼的 OpenAI 兼容接口，配置放在服务器环境变量中，不写入代码或 Git：
+
+```bash
+sudo nano /etc/campus-inspection.env
+```
+
+```text
+DASHSCOPE_API_KEY=你的APIKey
+DASHSCOPE_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
+DASHSCOPE_MODEL=qwen4-max
+```
+
+让 systemd 读取：
+
+```bash
+sudo systemctl edit campus
+```
+
+```ini
+[Service]
+EnvironmentFile=/etc/campus-inspection.env
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl restart campus
+```
+
+安装新依赖：
+
+```bash
+/opt/campus-inspection/.venv/bin/pip install -r /opt/campus-inspection/requirements.txt
+```
+
+登录系统后点击导航栏「AI助手」或右下角「AI 助手」按钮。
+
+第一版能力：
+
+- 按当前角色查询任务、隐患、统计和计划；
+- 巡检制度和系统操作问答；
+- 负责人/管理员可用自然语言生成计划预览；
+- 计划必须点击「确认发布」后才创建并下发；
+- 不自动审批、不自动派单、不连接企业微信。
+
+## 运维：清空测试业务数据
+
+保留账号、队伍、点位、检查项和规则，只清空计划、任务、记录、隐患、通知、周报、模板和上传照片：
+
+```bash
+cd /opt/campus-inspection
+.venv/bin/python manage.py reset-business --yes
+```
+
+执行前建议先停服务并备份数据库。
+
+## 实时刷新与时间窗
+
+- 工作台每 30 秒强制刷新一次，数据变化时轮询会更快刷新；
+- 顶部「刷新」可手动刷新；
+- 计划时间窗使用开始/结束时间自由选择；
+- 计划日期不能早于今天，当天计划的开始时间必须晚于当前时间；
+- 已超时隐患显示「已超时」，仍可继续处理，并会向处理人和负责人发送通知；
+- 管理端通知只展示重要通知（例如隐患超时），不列出全部用户的普通通知；
+- AI 计划预览支持继续用自然语言修改，例如“把执行人换成赵巡检”“改到下午”。
+
+## 任务追溯与批量导入
+
+- 三端 KPI 可进入独立任务/隐患列表页，任务行可打开任务详情，查看记录和关联隐患。
+- 管理端、负责人端的员工详情可进入任务详情和计划详情，便于追溯。
+- 基础数据页新增「批量导入」，支持队伍、点位、人员、检查事项、巡检规则 CSV。
+- 导入先预览校验，错误可在表格中直接修改；支持下载各类型 CSV 模板。
+
+## 真实定位
+
+任务提交页使用浏览器原生定位：
+
+- 手机部署必须使用 HTTPS；
+- 用户需要允许浏览器定位权限；
+- 定位失败会明确提示，不再生成模拟定位；
+- 定位结果包含经纬度、精度和时间，保存在记录的 `location_info` 中。

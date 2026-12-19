@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}任务详情 - 校园安全智能巡检{% endblock %}
+{% block content %}
+<div class="section-title">
+  <h1>任务详情</h1>
+  <a class="btn ghost small" href="{{ url_for('task_list') }}">返回任务列表</a>
+</div>
+<div class="card">
+  <div class="section-title">
+    <h3>{{ task.point_name }} · {{ task.plan_name }}</h3>
+    <span class="badge {{ task.status }}">{{ TASK_STATUS[task.status] }}</span>
+  </div>
+  <div class="meta">
+    <span>日期：{{ task.plan_date }}</span>
+    <span>时间窗：{{ task.window }}</span>
+    <span>执行人：{{ task.assignee_name or '—' }}</span>
+    <span>区域：{{ task.area }}</span>
+    <span>位置：{{ task.location or '—' }}</span>
+  </div>
+  <p class="muted small">检查内容：{{ task.checklist }}</p>
+  <div class="actions">
+    {% if user.role == 'inspector' and task.assignee_id == user.id and task.status in ('pending','need_supplement') %}
+    <a class="btn" href="{{ url_for('task_form', task_id=task.id) }}">进入处理</a>
+    {% endif %}
+    {% if user.role in ('admin','manager') and task.status in ('submitted','need_supplement') %}
+    <a class="btn" href="{{ url_for('review_task', task_id=task.id) }}">审核任务</a>
+    {% endif %}
+    {% if user.role in ('admin','manager') %}
+    <a class="btn ghost" href="{{ url_for('plan_detail', plan_id=task.plan_id) }}">查看计划</a>
+    {% endif %}
+  </div>
+</div>
+<div class="card">
+  <h3>提交记录</h3>
+  {% if records %}
+  <table>
+    <tr><th>时间</th><th>提交人</th><th>结果</th><th>说明</th><th>位置</th><th>状态</th></tr>
+    {% for r in records %}
+    <tr>
+      <td>{{ r.created_at }}</td><td>{{ r.submitter_name or '—' }}</td>
+      <td>{% if r.result == 'normal' %}正常{% else %}<span class="badge {{ r.level or 'normal' }}">{{ LEVEL.get(r.level, '异常') }}</span>{% endif %}</td>
+      <td>{{ r.description or '—' }}</td>
+      <td class="small">{{ r.location_info or '—' }}
+        {% set map = r.location_info|map_link %}
+        {% if map %}<br><a href="{{ map }}" target="_blank" rel="noopener">在地图中查看</a>{% endif %}
+      </td>
+      <td><span class="badge {{ r.status }}">{{ RECORD_STATUS.get(r.status, r.status) }}</span></td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="muted">暂无提交记录。</p>{% endif %}
+</div>
+<div class="card">
+  <h3>关联隐患</h3>
+  {% if hazards %}
+  <table>
+    <tr><th>编号</th><th>点位</th><th>等级</th><th>状态</th><th>时限</th></tr>
+    {% for h in hazards %}
+    <tr><td><a href="{{ url_for('hazard_detail', hazard_id=h.id) }}">{{ h.hazard_no }}</a></td><td>{{ h.point_name }}</td><td><span class="badge {{ h.level }}">{{ LEVEL[h.level] }}</span></td><td><span class="badge {{ h.status }}">{{ HAZARD_STATUS[h.status] }}</span></td><td>{{ h.due_at or '—' }}</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="muted">暂无关联隐患。</p>{% endif %}
+</div>
+{% endblock %}

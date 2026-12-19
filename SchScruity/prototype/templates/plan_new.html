@@ -16,9 +16,9 @@
 </form>
 {% endif %}
 
-<form method="post" class="card">
+<form method="post" class="card" id="planForm" data-draft-key="campus-plan-new-{{ user.id }}">
   <label class="field"><span>计划名称</span>
-    <input type="text" name="name" value="{{ selected.name if selected else '' }}" placeholder="例如：今日日常巡检" required>
+    <input type="text" name="name" value="{{ (selected.plan_name or selected.name) if selected else '' }}" placeholder="例如：今日日常巡检" required>
   </label>
   <div class="grid cols-2">
     <label class="field"><span>计划日期</span>
@@ -40,17 +40,17 @@
       </select>
     </label>
     <label class="field"><span>时间窗</span>
-      <select name="window">
-        {% set current_window = selected.window if selected else '08:30-11:30' %}
-        {% set std = ['06:00-08:00','08:00-10:00','08:30-11:30','10:00-12:00','12:00-14:00','14:00-16:00','16:00-18:00','18:00-20:00','20:00-22:00'] %}
-        {% if current_window not in std %}<option value="{{ current_window }}" selected>{{ current_window }}</option>{% endif %}
-        {% for w in std %}
-        <option value="{{ w }}" {% if current_window == w %}selected{% endif %}>{{ w }}</option>
-        {% endfor %}
-      </select>
+      <div class="time-range" data-start="{{ selected_start }}" data-end="{{ selected_end }}">
+        <input type="text" name="window" class="time-range-input" value="{{ selected_start }}-{{ selected_end }}" readonly required>
+        <div class="time-picker">
+          <label>开始 <input type="time" class="time-picker-start" value="{{ selected_start }}"></label>
+          <label>结束 <input type="time" class="time-picker-end" value="{{ selected_end }}"></label>
+          <button type="button" class="btn small time-picker-ok">确定</button>
+        </div>
+      </div>
     </label>
     <label class="field"><span>活动标识（重大活动填写）</span>
-      <input type="text" name="activity" placeholder="例如：校运动会保障">
+      <input type="text" name="activity" value="{{ selected.activity if selected and selected.activity else '' }}" placeholder="例如：校运动会保障">
     </label>
   </div>
 
@@ -67,11 +67,105 @@
     {% endfor %}
   </div>
 
-  <label class="field"><span><input type="checkbox" name="save_template"> 同时保存为计划模板</span></label>
-  <div class="actions">
-    <button class="btn" type="submit">保存为草稿</button>
-    <a class="btn ghost" href="{{ url_for('plans_list') }}">返回</a>
+  <div class="grid cols-2">
+    <label class="field"><span>模板名称（勾选保存模板时填写）</span>
+      <input type="text" name="template_name" placeholder="例如：教学楼日常巡检模板">
+      <span class="muted small">不填则使用上面的计划名称；用于区分不同模板。</span>
+    </label>
+    <label class="field"><span>&nbsp;</span><span><input type="checkbox" name="save_template"> 同时保存为计划模板</span></label>
   </div>
-  <p class="hint" style="margin-top:12px">保存后需在计划列表点击「发布」，任务才会下发到巡检员移动端。同一执行人同一时间窗已有任务时会提示冲突。</p>
+  <div class="actions">
+    <button class="btn" type="submit" name="submit_action" value="draft">保存为草稿</button>
+    <button class="btn" type="submit" name="submit_action" value="publish">直接发布</button>
+    <a class="btn ghost" href="{{ url_for('plans_list') }}" data-clear-plan-draft>返回</a>
+  </div>
+  <p class="hint" style="margin-top:12px">保存草稿后可在计划列表继续编辑或发布；直接发布会立即下发任务。计划开始时间必须晚于当前时间。</p>
 </form>
+
+<script>
+(function () {
+  document.querySelectorAll('.time-range').forEach(function (box) {
+    var input = box.querySelector('.time-range-input');
+    var start = box.querySelector('.time-picker-start');
+    var end = box.querySelector('.time-picker-end');
+    function sync() {
+      if (!start.value || !end.value) return;
+      input.value = start.value + '-' + end.value;
+      input.dispatchEvent(new Event('input', {bubbles: true}));
+    }
+    function open() {
+      var parts = (input.value || '').split('-');
+      if (parts.length === 2) { start.value = parts[0]; end.value = parts[1]; }
+      box.classList.add('open');
+      start.focus();
+    }
+    input.addEventListener('click', open);
+    input.addEventListener('focus', open);
+    start.addEventListener('change', sync);
+    end.addEventListener('change', sync);
+    box.querySelector('.time-picker-ok').addEventListener('click', function () {
+      if (start.value >= end.value) {
+        alert('结束时间必须晚于开始时间');
+        return;
+      }
+      sync();
+      box.classList.remove('open');
+    });
+    input.addEventListener('input', function () {
+      var parts = (input.value || '').split('-');
+      if (parts.length === 2) { start.value = parts[0]; end.value = parts[1]; }
+    });
+    document.addEventListener('click', function (event) {
+      if (!box.contains(event.target)) box.classList.remove('open');
+    });
+  });
+})();
+</script>
+
+<script>
+(function () {
+  var form = document.getElementById('planForm');
+  if (!form) return;
+  var key = form.dataset.draftKey;
+  var saved = null;
+  try { saved = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { saved = null; }
+  var hasTemplate = new URLSearchParams(location.search).has('template_id');
+  if (saved && !hasTemplate && Date.now() - (saved.time || 0) < 24 * 3600 * 1000) {
+    var data = saved.data || {};
+    Object.keys(data).forEach(function (name) {
+      var els = form.querySelectorAll('[name="' + name + '"]');
+      if (!els.length) return;
+      if (els[0].type === 'checkbox') {
+        els.forEach(function (el) { el.checked = !!(data[name] && data[name][el.value]); });
+      } else {
+        els[0].value = data[name];
+      }
+    });
+    form.querySelectorAll('.time-range-input').forEach(function (el) {
+      el.dispatchEvent(new Event('input', {bubbles: true}));
+    });
+    var hint = document.createElement('p');
+    hint.className = 'hint';
+    hint.textContent = '已恢复上次未提交的计划内容。';
+    form.appendChild(hint);
+  }
+  function save() {
+    var data = {};
+    form.querySelectorAll('input,select,textarea').forEach(function (el) {
+      if (!el.name) return;
+      if (el.type === 'checkbox') {
+        data[el.name] = data[el.name] || {};
+        data[el.name][el.value] = el.checked;
+      } else {
+        data[el.name] = el.value;
+      }
+    });
+    try { localStorage.setItem(key, JSON.stringify({time: Date.now(), data: data})); } catch (e) {}
+  }
+  form.addEventListener('input', save);
+  form.addEventListener('change', save);
+  var back = form.querySelector('[data-clear-plan-draft]');
+  if (back) back.addEventListener('click', function () { localStorage.removeItem(key); });
+})();
+</script>
 {% endblock %}

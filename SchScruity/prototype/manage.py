@@ -165,6 +165,31 @@ def cmd_reset_all(args):
     print(f"已重置 {count} 个账号的密码为：{password}")
 
 
+def cmd_reset_business(args):
+    with_app()
+    if not args.yes:
+        print("这会清空计划、任务、记录、隐患、通知、周报和模板，但保留账号、队伍、点位、规则。")
+        print("确认后加 --yes 执行。")
+        return
+    db = get_db()
+    for table in ("notifications", "assistant_logs", "hazards", "records",
+                  "tasks", "plans", "reports", "plan_templates"):
+        db.execute("DELETE FROM " + table)
+    db.commit()
+    root = uploads_dir()
+    removed = 0
+    for name in os.listdir(root):
+        path = os.path.join(root, name)
+        if os.path.isfile(path) and not name.startswith("."):
+            try:
+                os.remove(path)
+                removed += 1
+            except OSError:
+                pass
+    print("计划、任务、记录、隐患、通知、周报、模板已清空。")
+    print("已删除照片：%s 个。账号、队伍、点位、规则保留。" % removed)
+
+
 def cmd_create_user(args):
     with_app()
     if not args.username or not re.fullmatch(r"[A-Za-z0-9_.-]{3,32}", args.username):
@@ -212,6 +237,10 @@ def main():
     p = sub.add_parser("reset-all-passwords", help="重置全部用户密码")
     p.add_argument("password", nargs="?")
     p.set_defaults(func=cmd_reset_all)
+
+    p = sub.add_parser("reset-business", help="清空计划、任务、记录、隐患等业务数据")
+    p.add_argument("--yes", action="store_true", help="确认执行")
+    p.set_defaults(func=cmd_reset_business)
 
     p = sub.add_parser("create-user", help="创建用户")
     p.add_argument("username", help="英文登录名，如 inspector4")
